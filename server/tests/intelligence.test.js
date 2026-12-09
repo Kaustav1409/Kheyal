@@ -44,17 +44,72 @@ describe('Milestone 5: Deadline Intelligence & Prioritization Engine', () => {
       expect(parsed.hasDueTime).toBe(true);
     });
 
-    it('handles date-only input with end-of-day interpretation and warning', () => {
+    it('handles date-only input with end-of-day interpretation and clear English warning', () => {
       const parsed = parseDeadlineText('ML project report due Friday');
       expect(parsed.hasDueTime).toBe(false);
-      expect(parsed.warnings.some((w) => w.includes('Time nahi diya'))).toBe(true);
+      expect(parsed.warnings.some((w) => w.includes('No time specified'))).toBe(true);
     });
 
-    it('handles undated tasks with clear warning', () => {
+    it('handles undated tasks with clear English warning', () => {
       const parsed = parseDeadlineText('Meet with faculty advisor');
       expect(parsed.title).toBe('Meet with faculty advisor');
       expect(parsed.dueAt).toBeNull();
-      expect(parsed.warnings.some((w) => w.includes('Date samajh nahi aayi'))).toBe(true);
+      expect(parsed.warnings.some((w) => w.includes('No due date detected'))).toBe(true);
+    });
+
+    it('interprets relative and date-only expressions accurately in the target IANA timezone', () => {
+      // 2026-10-24T20:00:00.000Z is:
+      // - 25 Oct 01:30 AM in Asia/Kolkata (UTC+5:30) -> "tomorrow 5pm" = 26 Oct 17:00 IST = 2026-10-26T11:30:00.000Z
+      // - 24 Oct 04:00 PM in America/New_York (UTC-4 EDT) -> "tomorrow 5pm" = 25 Oct 17:00 EDT = 2026-10-25T21:00:00.000Z
+      // - 24 Oct 08:00 PM in UTC -> "tomorrow 5pm" = 25 Oct 17:00 UTC = 2026-10-25T17:00:00.000Z
+      const refUtc = new Date('2026-10-24T20:00:00.000Z');
+
+      const istParsed = parseDeadlineText('Quiz tomorrow 5pm', {
+        referenceDate: refUtc,
+        timezone: 'Asia/Kolkata',
+      });
+      expect(istParsed.dueAt).toBe('2026-10-26T11:30:00.000Z');
+      expect(istParsed.hasDueTime).toBe(true);
+
+      const nyParsed = parseDeadlineText('Quiz tomorrow 5pm', {
+        referenceDate: refUtc,
+        timezone: 'America/New_York',
+      });
+      expect(nyParsed.dueAt).toBe('2026-10-25T21:00:00.000Z');
+
+      const utcParsed = parseDeadlineText('Quiz tomorrow 5pm', {
+        referenceDate: refUtc,
+        timezone: 'UTC',
+      });
+      expect(utcParsed.dueAt).toBe('2026-10-25T17:00:00.000Z');
+
+      // Date-only "25/10" -> 23:59 in target timezone
+      const istDateOnly = parseDeadlineText('Report 25/10', {
+        referenceDate: refUtc,
+        timezone: 'Asia/Kolkata',
+      });
+      expect(istDateOnly.hasDueTime).toBe(false);
+      expect(istDateOnly.dueAt).toBe('2026-10-25T18:29:00.000Z');
+    });
+
+    it('handles DST spring-forward nonexistent local time and fall-back overlap safely (M-01)', () => {
+      // Spring-forward gap in America/New_York: 2026-03-08 02:30 AM does not exist
+      // (clocks jump 01:59 EST -> 03:00 EDT). Must advance forward to 03:30 AM EDT (07:30Z).
+      const springGap = parseDeadlineText('Quiz 08/03/2026 2:30am', {
+        referenceDate: new Date('2026-03-07T12:00:00.000Z'),
+        timezone: 'America/New_York',
+      });
+      expect(springGap.dueAt).toBe('2026-03-08T07:30:00.000Z');
+      expect(springGap.hasDueTime).toBe(true);
+
+      // Fall-back overlap in America/New_York: 2026-11-01 01:30 AM occurs twice.
+      // Must resolve deterministically to the first occurrence (01:30 AM EDT = 05:30Z).
+      const fallOverlap = parseDeadlineText('Quiz 01/11/2026 1:30am', {
+        referenceDate: new Date('2026-10-31T12:00:00.000Z'),
+        timezone: 'America/New_York',
+      });
+      expect(fallOverlap.dueAt).toBe('2026-11-01T05:30:00.000Z');
+      expect(fallOverlap.hasDueTime).toBe(true);
     });
   });
 
@@ -81,6 +136,16 @@ describe('Milestone 5: Deadline Intelligence & Prioritization Engine', () => {
         studentUserId,
       ]);
       expect(countAfter[0].count).toBe(countBefore[0].count);
+    });
+
+    it('rejects invalid IANA timezone with HTTP 400', async () => {
+      const res = await request(app)
+        .post('/deadlines/parse')
+        .set('Cookie', [studentCookie])
+        .send({ text: 'Quiz tomorrow 5pm', timezone: 'Mars/Olympus' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Validation failed');
     });
   });
 
@@ -206,6 +271,41 @@ describe('Milestone 5: Deadline Intelligence & Prioritization Engine', () => {
 
       // Previous 3 were cancelled, new 3 pending scheduled
       expect(cancelledReminders.length).toBeGreaterThanOrEqual(3);
+      expect(pendingReminders).toHaveLength(3);
+    });
+
+    it('re-schedules reminders idempotently when undo (status: active) is called multiple times', async () => {
+      const futureDue = new Date(Date.now() + 96 * 60 * 60 * 1000).toISOString();
+      const createRes = await request(app)
+        .post('/deadlines')
+        .set('Cookie', [studentCookie])
+        .send({
+          title: 'Undo Idempotency Task',
+          dueAt: futureDue,
+          hasDueTime: true,
+        });
+
+      const deadlineId = createRes.body.deadline.id;
+
+      // Complete -> cancels pending reminders
+      await request(app)
+        .patch(`/deadlines/${deadlineId}`)
+        .set('Cookie', [studentCookie])
+        .send({ status: 'completed' });
+
+      // Undo twice -> must still result in exactly 3 pending reminders (no duplicates)
+      await request(app)
+        .patch(`/deadlines/${deadlineId}`)
+        .set('Cookie', [studentCookie])
+        .send({ status: 'active' });
+
+      await request(app)
+        .patch(`/deadlines/${deadlineId}`)
+        .set('Cookie', [studentCookie])
+        .send({ status: 'active' });
+
+      const reminders = await reminderRepository.findByDeadlineId(deadlineId);
+      const pendingReminders = reminders.filter((r) => r.status === 'pending');
       expect(pendingReminders).toHaveLength(3);
     });
   });

@@ -4,7 +4,8 @@ const parsingService = require('../services/parsingService');
 async function parse(req, res, next) {
   try {
     const { text, timezone } = req.body;
-    const preview = parsingService.parseDeadlineText(text, { timezone });
+    const effectiveTimezone = timezone || (req.user && req.user.timezone) || 'Asia/Kolkata';
+    const preview = parsingService.parseDeadlineText(text, { timezone: effectiveTimezone });
     return res.status(200).json({ preview });
   } catch (err) {
     next(err);

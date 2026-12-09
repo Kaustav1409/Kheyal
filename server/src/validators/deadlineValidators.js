@@ -1,5 +1,14 @@
 const { z } = require('zod');
 
+function isValidIanaTimezone(tz) {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Accepts standard ISO 8601 datetime strings (e.g. 2026-10-25T11:30:00.000Z or without ms)
 const isoDateTimeSchema = z
   .string()
@@ -70,7 +79,15 @@ const parseDeadlineSchema = z.object({
     .string({ required_error: 'Text is required' })
     .trim()
     .min(1, 'Text cannot be empty'),
-  timezone: z.string().optional(),
+  timezone: z
+    .string()
+    .trim()
+    .min(1, 'Timezone cannot be empty')
+    .max(64, 'Timezone must not exceed 64 characters')
+    .refine(isValidIanaTimezone, {
+      message: 'Invalid IANA timezone identifier',
+    })
+    .optional(),
 });
 
 module.exports = {

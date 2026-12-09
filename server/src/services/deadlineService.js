@@ -54,7 +54,7 @@ async function updateDeadline(userId, id, data) {
   if (data.status === 'completed') {
     await reminderScheduleService.cancelForDeadline(id);
   } else if (data.status === 'active') {
-    await reminderScheduleService.scheduleForDeadline(updated);
+    await reminderScheduleService.rescheduleForDeadline(updated);
   } else if (data.dueAt !== undefined || data.hasDueTime !== undefined) {
     await reminderScheduleService.rescheduleForDeadline(updated);
   }
