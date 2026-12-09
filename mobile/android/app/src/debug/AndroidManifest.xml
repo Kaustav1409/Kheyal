@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug-only INTERNET & cleartext traffic for local emulator (10.0.2.2) and LAN API dev testing.
+         Release builds enforce HTTPS via the default Android network security policy. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:usesCleartextTraffic="true"/>
+</manifest>
