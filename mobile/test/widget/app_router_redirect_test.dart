@@ -1,0 +1,333 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kheyal_mobile/app.dart';
+import 'package:kheyal_mobile/core/network/api_exception.dart';
+import 'package:kheyal_mobile/core/router/app_router.dart';
+import 'package:kheyal_mobile/core/router/route_paths.dart';
+import 'package:kheyal_mobile/core/storage/secure_token_storage.dart';
+import 'package:kheyal_mobile/features/auth/data/auth_repository.dart';
+import 'package:kheyal_mobile/features/auth/data/user_model.dart';
+import 'package:kheyal_mobile/features/auth/providers/auth_controller.dart';
+
+class _RouterFakeTokenStorage implements TokenStorage {
+  _RouterFakeTokenStorage({this.token, this.onboarding = false});
+
+  String? token;
+  bool onboarding;
+
+  @override
+  Future<void> deleteToken() async => token = null;
+
+  @override
+  Future<bool> readOnboardingCompleted() async => onboarding;
+
+  @override
+  Future<String?> readToken() async => token;
+
+  @override
+  Future<void> writeOnboardingCompleted(bool completed) async =>
+      onboarding = completed;
+
+  @override
+  Future<void> writeToken(String value) async => token = value;
+}
+
+class _RouterFakeAuthRepository implements AuthRepository {
+  _RouterFakeAuthRepository({this.meError, this.meCompleter});
+
+  ApiException? meError;
+  Completer<UserModel>? meCompleter;
+  int getMeCalls = 0;
+
+  final _user = UserModel(
+    id: 'u-router-1',
+    email: 'student@college.edu',
+    timezone: 'Asia/Kolkata',
+    createdAt: DateTime.utc(2026, 12, 9),
+  );
+
+  @override
+  Future<UserModel> getMe({bool skipUnauthorizedHandler = false}) async {
+    getMeCalls++;
+    if (meCompleter != null) return meCompleter!.future;
+    if (meError != null) throw meError!;
+    return _user;
+  }
+
+  @override
+  Future<AuthSessionResult> login({
+    required String email,
+    required String password,
+  }) async {
+    return AuthSessionResult(
+      user: _user,
+      sessionToken: 'router_token',
+      expiresAt: DateTime.utc(2026, 12, 16),
+    );
+  }
+
+  @override
+  Future<AuthSessionResult> signup({
+    required String email,
+    required String password,
+    String? timezone,
+  }) async {
+    return AuthSessionResult(
+      user: _user,
+      sessionToken: 'router_signup_token',
+      expiresAt: DateTime.utc(2026, 12, 16),
+    );
+  }
+
+  @override
+  Future<void> logout() async {}
+}
+
+void main() {
+  group('GoRouter Auth Redirect Guard (pure function)', () {
+    final user = UserModel(
+      id: 'u-1',
+      email: 'student@college.edu',
+      timezone: 'Asia/Kolkata',
+      createdAt: DateTime.utc(2026, 12, 9),
+    );
+
+    test('holds on /splash while AuthStatus.initial or AuthStatus.bootstrapError', () {
+      for (final status in [AuthStatus.initial, AuthStatus.bootstrapError]) {
+        final state = AuthState(status: status);
+        expect(
+          resolveAuthRedirect(authState: state, currentLocation: RoutePaths.splash),
+          isNull,
+        );
+        expect(
+          resolveAuthRedirect(authState: state, currentLocation: RoutePaths.home),
+          RoutePaths.splash,
+        );
+      }
+    });
+
+    test('redirects unauthenticated new user from /home to /onboarding', () {
+      const unauthNew = AuthState(
+        status: AuthStatus.unauthenticated,
+        onboardingCompleted: false,
+      );
+
+      expect(
+        resolveAuthRedirect(authState: unauthNew, currentLocation: RoutePaths.home),
+        RoutePaths.onboarding,
+      );
+      expect(
+        resolveAuthRedirect(authState: unauthNew, currentLocation: RoutePaths.login),
+        isNull,
+      );
+    });
+
+    test('redirects unauthenticated returning user from /home to /login', () {
+      const unauthReturning = AuthState(
+        status: AuthStatus.unauthenticated,
+        onboardingCompleted: true,
+      );
+
+      expect(
+        resolveAuthRedirect(authState: unauthReturning, currentLocation: RoutePaths.home),
+        RoutePaths.login,
+      );
+      expect(
+        resolveAuthRedirect(authState: unauthReturning, currentLocation: RoutePaths.signup),
+        isNull,
+      );
+    });
+
+    test('redirects authenticated user away from /splash, /onboarding, /login, /signup to /home', () {
+      final authed = AuthState(
+        status: AuthStatus.authenticated,
+        user: user,
+        onboardingCompleted: true,
+      );
+
+      expect(
+        resolveAuthRedirect(authState: authed, currentLocation: RoutePaths.splash),
+        RoutePaths.home,
+      );
+      expect(
+        resolveAuthRedirect(authState: authed, currentLocation: RoutePaths.onboarding),
+        RoutePaths.home,
+      );
+      expect(
+        resolveAuthRedirect(authState: authed, currentLocation: RoutePaths.login),
+        RoutePaths.home,
+      );
+      expect(
+        resolveAuthRedirect(authState: authed, currentLocation: RoutePaths.signup),
+        RoutePaths.home,
+      );
+      expect(
+        resolveAuthRedirect(authState: authed, currentLocation: RoutePaths.home),
+        isNull,
+      );
+    });
+  });
+
+  group('Real GoRouter + KheyalApp Startup & Navigation (H-01 & L-03)', () {
+    testWidgets('invokes bootstrap once on startup, holds splash until complete, and redirects to /home', (tester) async {
+      final meCompleter = Completer<UserModel>();
+      final storage = _RouterFakeTokenStorage(token: 'valid_token', onboarding: true);
+      final repo = _RouterFakeAuthRepository(meCompleter: meCompleter);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+
+      // Flush microtask to start bootstrap while getMe() is still pending.
+      await tester.pump();
+      expect(find.text('Kheyal'), findsOneWidget);
+      expect(find.text('Home Shell'), findsNothing);
+      expect(repo.getMeCalls, 1);
+
+      // Rebuild widget tree — bootstrap must NOT be called again.
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pump();
+      expect(repo.getMeCalls, 1);
+
+      // Complete bootstrap -> transitions to /home.
+      meCompleter.complete(
+        UserModel(
+          id: 'u-1',
+          email: 'student@college.edu',
+          timezone: 'Asia/Kolkata',
+          createdAt: DateTime.utc(2026, 12, 9),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Home Shell'), findsOneWidget);
+    });
+
+    testWidgets('redirects first-time user from splash -> onboarding -> login -> home -> logout -> login', (tester) async {
+      final storage = _RouterFakeTokenStorage(onboarding: false);
+      final repo = _RouterFakeAuthRepository();
+      final container = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Splash -> Onboarding
+      expect(find.text('Welcome to Kheyal'), findsOneWidget);
+
+      // 2. Onboarding completion -> Login
+      await container.read(authControllerProvider.notifier).completeOnboarding();
+      await tester.pumpAndSettle();
+      expect(find.text('Log In'), findsOneWidget);
+
+      // 3. Login -> Home
+      final loggedIn = await container.read(authControllerProvider.notifier).login(
+            email: 'student@college.edu',
+            password: 'Password123!',
+          );
+      expect(loggedIn, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Home Shell'), findsOneWidget);
+
+      // 4. Logout from Home -> Login
+      await container.read(authControllerProvider.notifier).logout();
+      await tester.pumpAndSettle();
+      expect(find.text('Log In'), findsOneWidget);
+    });
+
+    testWidgets('redirects active Home user to Login on handleUnauthorized without redirect loops', (tester) async {
+      final storage = _RouterFakeTokenStorage(token: 'active_token', onboarding: true);
+      final repo = _RouterFakeAuthRepository();
+      final container = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Home Shell'), findsOneWidget);
+
+      // Simulate mid-session token expiration.
+      container.read(authControllerProvider.notifier).handleUnauthorized();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log In'), findsOneWidget);
+      expect(
+        container.read(authControllerProvider).errorMessage,
+        contains('session has expired'),
+      );
+
+      // Attempting to navigate back to /home redirects cleanly to /login.
+      container.read(appRouterProvider).go(RoutePaths.home);
+      await tester.pumpAndSettle();
+      expect(find.text('Log In'), findsOneWidget);
+    });
+
+    testWidgets('shows retryable splash error on transient bootstrap failure and recovers on Retry tap', (tester) async {
+      final storage = _RouterFakeTokenStorage(token: 'valid_token', onboarding: true);
+      final repo = _RouterFakeAuthRepository(
+        meError: const ApiException(
+          message: 'No internet connection.',
+          isNetworkError: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kheyal'), findsOneWidget);
+      expect(find.text('No internet connection.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
+      expect(storage.token, 'valid_token');
+
+      // Recover connectivity and tap Retry.
+      repo.meError = null;
+      await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Home Shell'), findsOneWidget);
+    });
+  });
+}

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kheyal_mobile/app.dart';
 import 'package:kheyal_mobile/core/config/env.dart';
@@ -21,7 +22,11 @@ void main() {
     });
 
     testWidgets('KheyalApp renders logo, brand title, and tagline', (tester) async {
-      await tester.pumpWidget(const KheyalApp(useGoogleFonts: false));
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: KheyalApp(useGoogleFonts: false, autoBootstrap: false),
+        ),
+      );
 
       expect(find.text('Kheyal'), findsOneWidget);
       expect(find.text('Plan Smart. Move Forward.'), findsOneWidget);
@@ -91,7 +96,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const KheyalApp(useGoogleFonts: false));
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: KheyalApp(useGoogleFonts: false, autoBootstrap: false),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

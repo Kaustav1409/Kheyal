@@ -1,79 +1,45 @@
 import 'package:flutter/material.dart';
-import 'core/theme/kheyal_colors.dart';
-import 'core/theme/kheyal_spacing.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'core/router/app_router.dart';
 import 'core/theme/kheyal_theme.dart';
-import 'core/widgets/kheyal_ambient_background.dart';
-import 'core/widgets/kheyal_card.dart';
+import 'features/auth/providers/auth_controller.dart';
 
-/// Root Kheyal Flutter application (M1 Stage 2 Foundation Shell).
-/// GoRouter & Riverpod auth flows will be wired in M1 Stages 3–4.
-class KheyalApp extends StatelessWidget {
+/// Root Kheyal Flutter application wired to GoRouter & Riverpod.
+class KheyalApp extends ConsumerStatefulWidget {
   const KheyalApp({
     super.key,
     this.useGoogleFonts = true,
+    this.autoBootstrap = true,
   });
 
   final bool useGoogleFonts;
+  final bool autoBootstrap;
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Kheyal',
-      debugShowCheckedModeBanner: false,
-      theme: KheyalTheme.light(useGoogleFonts: useGoogleFonts),
-      home: const _FoundationPreviewScreen(),
-    );
-  }
+  ConsumerState<KheyalApp> createState() => _KheyalAppState();
 }
 
-class _FoundationPreviewScreen extends StatelessWidget {
-  const _FoundationPreviewScreen();
+class _KheyalAppState extends ConsumerState<KheyalApp> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoBootstrap) {
+      Future.microtask(() {
+        if (!mounted) return;
+        ref.read(authControllerProvider.notifier).bootstrap();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final router = ref.watch(appRouterProvider);
 
-    return Scaffold(
-      body: KheyalAmbientBackground(
-        child: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: KheyalSpacing.screenPadding,
-              child: KheyalCard(
-                padding: const EdgeInsets.all(KheyalSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ClipOval(
-                      child: Image.asset(
-                        'assets/images/kheyal_logo_circle.png',
-                        width: 88,
-                        height: 88,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    const SizedBox(height: KheyalSpacing.md),
-                    Text(
-                      'Kheyal',
-                      style: textTheme.headlineLarge?.copyWith(
-                        color: KheyalColors.primary,
-                      ),
-                    ),
-                    const SizedBox(height: KheyalSpacing.xs),
-                    Text(
-                      'Plan Smart. Move Forward.',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: KheyalColors.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return MaterialApp.router(
+      title: 'Kheyal',
+      debugShowCheckedModeBanner: false,
+      theme: KheyalTheme.light(useGoogleFonts: widget.useGoogleFonts),
+      routerConfig: router,
     );
   }
 }
