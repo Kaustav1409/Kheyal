@@ -109,6 +109,24 @@ void _setViewport(WidgetTester tester, Size size, {double keyboardInset = 0}) {
 
 void main() {
   group('M1 Stage 4: Auth & Home Shell UI Screens', () {
+    testWidgets('SplashScreen fills full viewport width and centers brand content', (tester) async {
+      _setViewport(tester, const Size(393, 852));
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: KheyalApp(useGoogleFonts: false, autoBootstrap: false),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final titleCenter = tester.getCenter(find.text('Kheyal'));
+      expect((titleCenter.dx - 393 / 2).abs(), lessThan(2.0));
+      final bgSize = tester.getSize(find.byType(Stack).first);
+      expect(bgSize.width, 393.0);
+      expect(bgSize.height, 852.0);
+    });
+
     testWidgets('Onboarding navigates to Sign Up on Get Started and persists flag', (tester) async {
       _setViewport(tester, const Size(393, 852));
       final storage = _UiFakeTokenStorage(onboarding: false);

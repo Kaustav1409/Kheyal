@@ -32,10 +32,13 @@ class SplashScreen extends ConsumerWidget {
                 padding: KheyalSpacing.screenPadding,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
+                    minWidth:
+                        constraints.maxWidth - (KheyalSpacing.screenMargin * 2),
                     minHeight: constraints.maxHeight - (KheyalSpacing.md * 2),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Container(
                         padding: const EdgeInsets.all(6),
