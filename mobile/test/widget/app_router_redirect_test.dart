@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kheyal_mobile/app.dart';
@@ -9,7 +8,11 @@ import 'package:kheyal_mobile/core/router/route_paths.dart';
 import 'package:kheyal_mobile/core/storage/secure_token_storage.dart';
 import 'package:kheyal_mobile/features/auth/data/auth_repository.dart';
 import 'package:kheyal_mobile/features/auth/data/user_model.dart';
+import 'package:kheyal_mobile/features/auth/presentation/login_screen.dart';
+import 'package:kheyal_mobile/features/auth/presentation/onboarding_screen.dart';
+import 'package:kheyal_mobile/features/auth/presentation/splash_screen.dart';
 import 'package:kheyal_mobile/features/auth/providers/auth_controller.dart';
+import 'package:kheyal_mobile/features/dashboard/presentation/home_shell_screen.dart';
 
 class _RouterFakeTokenStorage implements TokenStorage {
   _RouterFakeTokenStorage({this.token, this.onboarding = false});
@@ -188,8 +191,8 @@ void main() {
 
       // Flush microtask to start bootstrap while getMe() is still pending.
       await tester.pump();
-      expect(find.text('Kheyal'), findsOneWidget);
-      expect(find.text('Home Shell'), findsNothing);
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsNothing);
       expect(repo.getMeCalls, 1);
 
       // Rebuild widget tree — bootstrap must NOT be called again.
@@ -216,7 +219,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Home Shell'), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsOneWidget);
     });
 
     testWidgets('redirects first-time user from splash -> onboarding -> login -> home -> logout -> login', (tester) async {
@@ -239,12 +242,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Splash -> Onboarding
-      expect(find.text('Welcome to Kheyal'), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
 
       // 2. Onboarding completion -> Login
       await container.read(authControllerProvider.notifier).completeOnboarding();
       await tester.pumpAndSettle();
-      expect(find.text('Log In'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
 
       // 3. Login -> Home
       final loggedIn = await container.read(authControllerProvider.notifier).login(
@@ -253,12 +256,12 @@ void main() {
           );
       expect(loggedIn, isTrue);
       await tester.pumpAndSettle();
-      expect(find.text('Home Shell'), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsOneWidget);
 
       // 4. Logout from Home -> Login
       await container.read(authControllerProvider.notifier).logout();
       await tester.pumpAndSettle();
-      expect(find.text('Log In'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
     });
 
     testWidgets('redirects active Home user to Login on handleUnauthorized without redirect loops', (tester) async {
@@ -279,13 +282,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Home Shell'), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsOneWidget);
 
       // Simulate mid-session token expiration.
       container.read(authControllerProvider.notifier).handleUnauthorized();
       await tester.pumpAndSettle();
 
-      expect(find.text('Log In'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
       expect(
         container.read(authControllerProvider).errorMessage,
         contains('session has expired'),
@@ -294,7 +297,7 @@ void main() {
       // Attempting to navigate back to /home redirects cleanly to /login.
       container.read(appRouterProvider).go(RoutePaths.home);
       await tester.pumpAndSettle();
-      expect(find.text('Log In'), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
     });
 
     testWidgets('shows retryable splash error on transient bootstrap failure and recovers on Retry tap', (tester) async {
@@ -317,17 +320,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Kheyal'), findsOneWidget);
+      expect(find.byType(SplashScreen), findsOneWidget);
       expect(find.text('No internet connection.'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
       expect(storage.token, 'valid_token');
 
       // Recover connectivity and tap Retry.
       repo.meError = null;
-      await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Home Shell'), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsOneWidget);
     });
   });
 }

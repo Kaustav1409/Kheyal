@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/onboarding_screen.dart';
+import '../../features/auth/presentation/signup_screen.dart';
+import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/providers/auth_controller.dart';
-import '../theme/kheyal_colors.dart';
-import '../theme/kheyal_spacing.dart';
-import '../widgets/kheyal_ambient_background.dart';
-import '../widgets/kheyal_card.dart';
+import '../../features/dashboard/presentation/home_shell_screen.dart';
 import 'route_paths.dart';
 
 /// Bridges routing-relevant Riverpod [authControllerProvider] changes into GoRouter.
@@ -72,134 +73,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: RoutePaths.splash,
-        builder: (context, state) => const _Stage3SplashPlaceholder(),
+        builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(
         path: RoutePaths.onboarding,
-        builder: (context, state) => const _Stage3RoutePlaceholder(
-          title: 'Welcome to Kheyal',
-          subtitle: 'Onboarding screen (Stage 4)',
-        ),
+        builder: (context, state) => const OnboardingScreen(),
       ),
       GoRoute(
         path: RoutePaths.login,
-        builder: (context, state) => const _Stage3RoutePlaceholder(
-          title: 'Log In',
-          subtitle: 'Login screen (Stage 4)',
-        ),
+        builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
         path: RoutePaths.signup,
-        builder: (context, state) => const _Stage3RoutePlaceholder(
-          title: 'Sign Up',
-          subtitle: 'Sign up screen (Stage 4)',
-        ),
+        builder: (context, state) => const SignupScreen(),
       ),
       GoRoute(
         path: RoutePaths.home,
-        builder: (context, state) => const _Stage3RoutePlaceholder(
-          title: 'Home Shell',
-          subtitle: 'Authenticated Home Shell (Stage 4)',
-        ),
+        builder: (context, state) => const HomeShellScreen(),
       ),
     ],
   );
 });
-
-class _Stage3SplashPlaceholder extends ConsumerWidget {
-  const _Stage3SplashPlaceholder();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final authState = ref.watch(authControllerProvider);
-    final isError = authState.status == AuthStatus.bootstrapError;
-
-    return _Stage3RoutePlaceholder(
-      title: 'Kheyal',
-      subtitle: isError
-          ? (authState.errorMessage ??
-              'Unable to verify your session. Please try again.')
-          : 'Plan Smart. Move Forward.',
-      showLogo: true,
-      action: isError
-          ? Padding(
-              padding: const EdgeInsets.only(top: KheyalSpacing.md),
-              child: FilledButton(
-                onPressed: () {
-                  ref
-                      .read(authControllerProvider.notifier)
-                      .bootstrap(forceRetry: true);
-                },
-                child: const Text('Retry'),
-              ),
-            )
-          : null,
-    );
-  }
-}
-
-class _Stage3RoutePlaceholder extends StatelessWidget {
-  const _Stage3RoutePlaceholder({
-    required this.title,
-    required this.subtitle,
-    this.showLogo = false,
-    this.action,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool showLogo;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Scaffold(
-      body: KheyalAmbientBackground(
-        child: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: KheyalSpacing.screenPadding,
-              child: KheyalCard(
-                padding: const EdgeInsets.all(KheyalSpacing.lg),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (showLogo) ...[
-                      ClipOval(
-                        child: Image.asset(
-                          'assets/images/kheyal_logo_circle.png',
-                          width: 88,
-                          height: 88,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      const SizedBox(height: KheyalSpacing.md),
-                    ],
-                    Text(
-                      title,
-                      style: textTheme.headlineLarge?.copyWith(
-                        color: KheyalColors.primary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: KheyalSpacing.xs),
-                    Text(
-                      subtitle,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: KheyalColors.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    ?action,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

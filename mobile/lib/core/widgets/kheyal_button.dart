@@ -41,7 +41,13 @@ class KheyalButton extends StatelessWidget {
                 leading!,
                 const SizedBox(width: KheyalSpacing.sm),
               ],
-              Text(label),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           );
 

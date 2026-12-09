@@ -101,7 +101,7 @@ void main() {
           child: KheyalApp(useGoogleFonts: false, autoBootstrap: false),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       expect(tester.takeException(), isNull);
       expect(find.text('Kheyal'), findsOneWidget);
