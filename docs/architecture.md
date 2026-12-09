@@ -133,3 +133,56 @@ Reminders are scheduled server-side:
 5. **Least-Privilege Database Role:** Application connects via `kheyal_app`, with permissions restricted to CRUD on application tables and sequences. The `postgres` superuser is never used for runtime traffic.
 6. **Public Repository Hygiene:** No credentials, API keys, private keys, or `.env` files are ever committed to version control.
 
+---
+
+## 5. Mobile Expansion Architecture (Addendum — D-14, D-15, D-16)
+
+Following Owner Approval (`2026-12-09`), Kheyal expands from a web-only monorepo to a **coexisting multi-client architecture** while preserving `client/`, `server/`, and PostgreSQL 18 intact.
+
+```text
+┌────────────────────────────────────┐      ┌─────────────────────────────────────────┐
+│    Web Client — Next.js 14 (PWA)   │      │   Mobile Client — Flutter + Dart (NEW)  │
+│    client/ (Vercel, Notebook UI)   │      │   mobile/ (Android & iOS, Academic Blue)│
+│                                    │      │                                         │
+│ - App Router + CSS Modules         │      │ - GoRouter + Riverpod + Dio             │
+│ - /api/* Edge Rewrite Proxy        │      │ - Flutter Secure Storage (Bearer Token) │
+│ - HttpOnly Cookie (kheyal_session) │      │ - FCM (Android) + APNs via FCM (iOS)    │
+│ - Service Worker (Web Push VAPID)  │      │ - Local Notifications (Foreground UI)   │
+└─────────────────┬──────────────────┘      └────────────────────┬────────────────────┘
+                  │ HTTPS + HttpOnly Cookie                      │ HTTPS + Authorization: Bearer
+                  └───────────────────────┬──────────────────────┘
+                                          ▼
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                     Shared Express Backend — server/ (Persistent)                   │
+│                                                                                     │
+│ - Dual Auth Transport: Cookie (web) + Opt-In Mobile Response Format + Bearer Auth   │
+│ - Auth Rate Limiting + Cache-Control: no-store + Multi-Audience Google OAuth        │
+│ - Zod Validation + Ownership Isolation + NLP Parsing + Slack/Start-By Engine        │
+│ - Background Reminder Worker (node-cron + SELECT ... FOR UPDATE SKIP LOCKED)        │
+│   ├── Channel 1: web-push (VAPID) ──────────► Browser Push Services (Preserved)     │
+│   └── Channel 2: Firebase Admin SDK (M3) ───► FCM (Android) / APNs (iOS)            │
+│       (Isolated try/catch per channel: failure in one never blocks the other)       │
+└─────────────────────────────────────────┬───────────────────────────────────────────┘
+                                          │ Parameterized SQL (pg.Pool, kheyal_app)
+                                          ▼
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│                          PostgreSQL 18 (Shared Source of Truth)                     │
+│                                                                                     │
+│ Existing (Preserved): users, sessions, deadlines, reminders, push_subscriptions     │
+│ Planned Additive M3 Updates:                                                        │
+│   - ALTER TABLE users (+ display_name, start_by_buffer_hours, quiet_hours_start,    │
+│                        quiet_hours_end, onboarding_completed; preserves timezone)   │
+│   - ALTER TABLE reminders (+ opened_at)                                             │
+│   - CREATE TABLE device_push_tokens (FCM/APNs tokens)                               │
+│   - CREATE TABLE password_reset_tokens (deferred to M3 with email provider choice)  │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Coexistence Guarantees
+1. **Zero Breaking Changes to Web:** `client/` continues using `HttpOnly` `kheyal_session` cookies through Next.js rewrites and browser Web Push (`push_subscriptions`).
+2. **Response Format vs Security:** The `X-Client-Platform: mobile` header on auth endpoints selects the mobile JSON response format (`sessionToken`) only; it is **not** a security boundary, and CORS does **not** protect endpoints from native clients or scripts. Real security relies on TLS/HTTPS, bcrypt password hashing, rate limiting, `Cache-Control: no-store`, SHA-256 session hashing in PostgreSQL, and OS-level encrypted storage (`FlutterSecureStorage`).
+3. **Dual Push Channel Isolation:** Web Push (VAPID) and Mobile Push (FCM/APNs) run as independent additive channels inside `reminderWorker.js`. Quiet hours follow the **HOLD UNTIL 07:00 AM** rule (reminders are never shifted earlier).
+
+See [`docs/FLUTTER_DEVELOPMENT_PLAN.md`](FLUTTER_DEVELOPMENT_PLAN.md), [`docs/STITCH_SCREEN_MAPPING.md`](STITCH_SCREEN_MAPPING.md), and [`docs/MOBILE_API_COMPATIBILITY.md`](MOBILE_API_COMPATIBILITY.md) for full specifications.
+
+

@@ -344,3 +344,23 @@ Work **one step at a time** and stop at the checkpoint.
 This PRD is based on the uploaded Kheyal Final Project Report, consolidated report v4 dated 18 October 2026. It preserves the report's distinction between decided choices, recommendations, open decisions, and planned-but-unimplemented work. It does not claim that the app, database, reminders, or deployment have been built or tested.
 
 Hosting prices/free-tier limits, push compatibility, brand availability, and trademark status require verification when those decisions are made. Next.js + React + TypeScript is the current frontend direction; Vite is not part of this plan.
+
+---
+
+## Addendum v1.1 — Mobile Application & Phased Expansion (2026-12-09)
+
+> **Preservation Notice:** Sections 1–24 above represent the original, unmodified **Kheyal PRD v1.0 (18 Oct 2026)** and remain binding for the Phase A Web/PWA baseline (`client/`). This addendum records owner-approved architectural evolutions (`D-14`, `D-15`, `D-16` in `docs/decisions.md`) that coexist with—and do not replace—the Phase A web product.
+
+### 1. Reconsidered v1.0 Restrictions
+The following v1.0 Phase A exclusions are formally reconsidered under a phased multi-client roadmap:
+- **Native / Mobile Application (Reconsidered for `mobile/`):** Authorized as a coexisting **Flutter + Dart** application targeting Android and iOS (`mobile/`), sharing the existing Express API (`server/`) and PostgreSQL 18 database. Next.js (`client/`) remains the web/PWA frontend; Vite remains rejected.
+- **Design System Separation (`D-15`):** Mobile (`mobile/`) adopts the Stitch **Academic Blue** design system (`#245A85`, `#00426B`, `#F6FAFF`, `DM Serif Display` + `DM Sans`). Web (`client/`) preserves the **Notebook Palette** (`#27272A`, `#F8F5EF`, `#8B80A8`, `#E7A18F`).
+- **Expanded Academic & Ecosystem Features (Reconsidered for Phases B & C only):** Notes Workspace, Academic Calendar, Study Materials Upload, Resource Reader, Learning Analytics, Interactive Flashcards, Self-Assessment/Exam Engine (**Phase B**), and AI Study Studio, Digital Whiteboard, Academy Center, Community, Groups, Messages, and Meetings (**Phase C**) are authorized for future phased implementation after Phase A Mobile MVP completes. They remain **out of scope for Phase A**.
+
+### 2. Resolved Operational Rules (Mobile & Shared Backend)
+- **User Preferences Storage:** Stored as additive columns directly on the existing `users` table (`display_name`, `start_by_buffer_hours`, `quiet_hours_start`, `quiet_hours_end`, `onboarding_completed`), preserving the existing `timezone` column.
+- **Quiet Hours Rule (`D-05`):** Reminders scheduled within quiet hours (`23:00–07:00` default) are **held until 07:00 AM** local time; reminders are never shifted earlier.
+- **Password Recovery:** Deferred to Milestone M3 along with transactional email provider selection. Existing/legacy Resend credentials must never be reused or exposed.
+- **Platform Rollout:** Android-first development and testing on Windows while maintaining full Android/iOS Flutter compatibility (iOS device testing and APNs setup executed later via macOS/CI).
+- **Unchanged Core Invariants:** All v1.0 security, ownership isolation, parameterized SQL, mandatory NLP preview confirmation, dynamic slack ranking, server-side reminder scheduling, and zero-secrets public repository rules remain strictly binding across both Web and Mobile.
+
