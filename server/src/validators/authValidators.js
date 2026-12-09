@@ -1,5 +1,14 @@
 const { z } = require('zod');
 
+function isValidIanaTimezone(tz) {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const signupSchema = z.object({
   email: z
     .string({ required_error: 'Email is required' })
@@ -12,7 +21,12 @@ const signupSchema = z.object({
     .max(100, 'Password must not exceed 100 characters'),
   timezone: z
     .string()
-    .max(64)
+    .trim()
+    .min(1, 'Timezone cannot be empty')
+    .max(64, 'Timezone must not exceed 64 characters')
+    .refine(isValidIanaTimezone, {
+      message: 'Invalid IANA timezone identifier',
+    })
     .optional()
     .default('Asia/Kolkata'),
 });

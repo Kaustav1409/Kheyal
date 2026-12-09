@@ -3,6 +3,15 @@ const { SESSION_COOKIE_NAME } = require('../middleware/auth');
 
 const isProduction = process.env.NODE_ENV === 'production';
 
+function isMobileClient(req) {
+  return String(req.headers['x-client-platform'] || '').trim().toLowerCase() === 'mobile';
+}
+
+function setNoStoreHeaders(res) {
+  res.set('Cache-Control', 'no-store');
+  res.set('Pragma', 'no-cache');
+}
+
 function setSessionCookie(res, token) {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -13,15 +22,35 @@ function setSessionCookie(res, token) {
   });
 }
 
+function sendAuthSuccess(req, res, { statusCode, message, user, token, expiresAt }) {
+  if (isMobileClient(req)) {
+    setNoStoreHeaders(res);
+    return res.status(statusCode).json({
+      message,
+      user,
+      sessionToken: token,
+      expiresAt,
+    });
+  }
+
+  setSessionCookie(res, token);
+  return res.status(statusCode).json({
+    message,
+    user,
+  });
+}
+
 async function signup(req, res, next) {
   try {
     const { email, password, timezone } = req.body;
-    const { user, token } = await authService.signup({ email, password, timezone });
+    const { user, token, expiresAt } = await authService.signup({ email, password, timezone });
 
-    setSessionCookie(res, token);
-    return res.status(201).json({
+    return sendAuthSuccess(req, res, {
+      statusCode: 201,
       message: 'Account created successfully',
       user,
+      token,
+      expiresAt,
     });
   } catch (err) {
     next(err);
@@ -31,12 +60,14 @@ async function signup(req, res, next) {
 async function login(req, res, next) {
   try {
     const { email, password } = req.body;
-    const { user, token } = await authService.login({ email, password });
+    const { user, token, expiresAt } = await authService.login({ email, password });
 
-    setSessionCookie(res, token);
-    return res.status(200).json({
+    return sendAuthSuccess(req, res, {
+      statusCode: 200,
       message: 'Logged in successfully',
       user,
+      token,
+      expiresAt,
     });
   } catch (err) {
     next(err);
@@ -46,12 +77,14 @@ async function login(req, res, next) {
 async function googleAuth(req, res, next) {
   try {
     const { idToken } = req.body;
-    const { user, token } = await authService.googleAuth(idToken);
+    const { user, token, expiresAt } = await authService.googleAuth(idToken);
 
-    setSessionCookie(res, token);
-    return res.status(200).json({
+    return sendAuthSuccess(req, res, {
+      statusCode: 200,
       message: 'Authenticated with Google successfully',
       user,
+      token,
+      expiresAt,
     });
   } catch (err) {
     next(err);
@@ -73,12 +106,14 @@ async function logout(req, res, next) {
     if (req.session && req.session.id) {
       await authService.logout(req.session.id);
     }
-    res.clearCookie(SESSION_COOKIE_NAME, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax',
-      path: '/',
-    });
+    if (!isMobileClient(req)) {
+      res.clearCookie(SESSION_COOKIE_NAME, {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: isProduction ? 'none' : 'lax',
+        path: '/',
+      });
+    }
     return res.status(200).json({
       message: 'Logged out successfully',
     });

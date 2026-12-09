@@ -23,7 +23,9 @@
   - Skip `setSessionCookie` and return `{ message, user, sessionToken, expiresAt }`.
   - Flutter stores `sessionToken` exclusively in `FlutterSecureStorage` and sends `Authorization: Bearer <sessionToken>` on all protected requests.
 - **Auth Rate Limiting (PRD §15 — M1):**
-  - Mount rate limiting (`express-rate-limit`) on `POST /auth/login`, `POST /auth/signup`, `POST /auth/google` (and future `POST /auth/forgot-password`) to protect against brute-force and credential stuffing.
+  - Mount rate limiting (`express-rate-limit`) on `POST /auth/login` (10/15m), `POST /auth/signup` (10/1h), `POST /auth/google` (15/15m) (and future `POST /auth/forgot-password`) to protect against brute-force and credential stuffing.
+  - **Rate-Limit Store Operational Note:** The current limiters use `express-rate-limit`'s default `MemoryStore`, which is process-local and does not share counters across multiple backend instances. This is acceptable for Kheyal's current single-instance persistent deployment; if Kheyal scales horizontally across multiple Node.js instances, migrate to a shared store such as Redis or an appropriately designed PostgreSQL-backed store.
+  - **Reverse-Proxy Operational Note:** Express `trust proxy` currently remains `false`. Before deploying behind a trusted reverse proxy (e.g., Render/Railway/Nginx), configure the explicit proxy hop count matching the actual hosting topology rather than enabling unrestricted `trust proxy: true` merely to alter rate-limit IP detection.
 - **Google OAuth Multi-Audience Verification (M1):**
   - Update `authService.verifyGoogleToken` to accept an array of allowed Google OAuth Client IDs (Web + Android + iOS, configured via env vars) rather than a single string, and accept optional `timezone` in `POST /auth/google` (falling back to `'Asia/Kolkata'`).
 - **Logout & Revocation:**

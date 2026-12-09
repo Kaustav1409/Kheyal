@@ -60,6 +60,8 @@ describe('Authentication API & Database-Backed Sessions', () => {
       expect(res.body.user).toHaveProperty('id');
       expect(res.body.user.email).toBe(userA.email.toLowerCase());
       expect(res.body.user).not.toHaveProperty('password_hash');
+      expect(res.body).not.toHaveProperty('sessionToken');
+      expect(res.body).not.toHaveProperty('token');
 
       // Check cookie header
       const cookies = res.headers['set-cookie'];
@@ -108,6 +110,8 @@ describe('Authentication API & Database-Backed Sessions', () => {
       expect(res.status).toBe(200);
       expect(res.body.message).toBe('Logged in successfully');
       expect(res.body.user.email).toBe(userA.email.toLowerCase());
+      expect(res.body).not.toHaveProperty('sessionToken');
+      expect(res.body).not.toHaveProperty('token');
 
       const cookies = res.headers['set-cookie'];
       const sessionCookie = cookies.find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
