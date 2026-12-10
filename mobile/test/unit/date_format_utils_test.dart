@@ -70,5 +70,42 @@ void main() {
         'Later',
       );
     });
+
+    test('PD-L-01: formatStartBy distinguishes missing due date, missing effort, both missing, and valid timestamp', () {
+      final startTime = DateTime(2026, 10, 25, 12, 0);
+
+      // 1. Valid start-by (exact & approximate)
+      expect(
+        KheyalDateUtils.formatStartBy(startTime, hasDueDate: true, hasEffort: true),
+        '25 Oct, 12:00 PM',
+      );
+      expect(
+        KheyalDateUtils.formatStartBy(
+          startTime,
+          isApproximate: true,
+          hasDueDate: true,
+          hasEffort: true,
+        ),
+        '~25 Oct, 12:00 PM (approx.)',
+      );
+
+      // 2. Missing due date only (task has effort)
+      expect(
+        KheyalDateUtils.formatStartBy(null, hasDueDate: false, hasEffort: true),
+        'Add due date to suggest start time',
+      );
+
+      // 3. Missing effort only (task has due date)
+      expect(
+        KheyalDateUtils.formatStartBy(null, hasDueDate: true, hasEffort: false),
+        'Add effort to suggest start time',
+      );
+
+      // 4. Both due date and effort missing
+      expect(
+        KheyalDateUtils.formatStartBy(null, hasDueDate: false, hasEffort: false),
+        'Add due date and effort to suggest start time',
+      );
+    });
   });
 }

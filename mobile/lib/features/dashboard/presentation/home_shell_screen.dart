@@ -1,18 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/kheyal_colors.dart';
 import '../../../core/theme/kheyal_spacing.dart';
 import '../../../core/widgets/kheyal_ambient_background.dart';
 import '../../../core/widgets/kheyal_button.dart';
 import '../../../core/widgets/kheyal_card.dart';
+import '../../../core/widgets/kheyal_error_banner.dart';
 import '../../auth/providers/auth_controller.dart';
+import '../../deadlines/data/deadline_model.dart';
+import '../../deadlines/providers/deadlines_providers.dart';
+import 'widgets/daily_progress_header.dart';
+import 'widgets/deadline_list_tile.dart';
+import 'widgets/hero_task_card.dart';
+import 'widgets/overdue_alert_banner.dart';
 
 /// Stitch `06. Home Dashboard (Refined)` (`f941abf93a364bdfade637329ec35b62`)
-/// — Milestone M1 Authenticated Home Shell.
+/// — Milestone M2.2 Live Home Dashboard inside the Authenticated Shell.
 ///
-/// Confirms authenticated session state and provides server-backed logout.
-/// Deadlines, Smart Task Capture, and Study Planner belong to Milestone M2;
-/// Notification Centre, Preferences, and Push Settings belong to Milestone M3.
+/// Displays live ranked deadlines from `GET /deadlines/next`, daily progress
+/// against completed tasks, an Overdue Alert Banner, and 5-second Undo on
+/// completion. Study Planner (Tab 2) arrives in Stage M2.4; Profile & Settings
+/// preferences (Tab 3) arrive in Milestone M3.
 class HomeShellScreen extends ConsumerStatefulWidget {
   const HomeShellScreen({super.key});
 
@@ -22,6 +31,65 @@ class HomeShellScreen extends ConsumerStatefulWidget {
 
 class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
   int _selectedIndex = 0;
+
+  Future<void> _handleComplete(RankedDeadlineModel item) async {
+    final err = await ref
+        .read(rankedDeadlinesProvider.notifier)
+        .completeDeadline(item.deadline.id);
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+
+    if (err != null) {
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(err),
+          backgroundColor: KheyalColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    messenger?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        behavior: SnackBarBehavior.floating,
+        content: Text('Completed "${item.deadline.title}"'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            _handleUndo(item.deadline.id);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleUndo(String deadlineId) async {
+    final err = await ref
+        .read(rankedDeadlinesProvider.notifier)
+        .undoCompleteDeadline(deadlineId);
+    if (!mounted || err == null) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(err),
+        backgroundColor: KheyalColors.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _handleRefresh() async {
+    ref.invalidate(
+      deadlinesListProvider(const DeadlineListFilter(status: 'completed')),
+    );
+    await ref.read(rankedDeadlinesProvider.notifier).refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,19 +103,21 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
           child: IndexedStack(
             index: _selectedIndex,
             children: [
-              _HomeTabPlaceholder(
+              _HomeDashboardTab(
                 email: user?.email ?? 'Signed-in student',
-                timezone: user?.timezone ?? 'Asia/Kolkata',
                 isLoggingOut: isLoggingOut,
                 onLogout: () =>
                     ref.read(authControllerProvider.notifier).logout(),
+                onRefresh: _handleRefresh,
+                onComplete: _handleComplete,
+                onOpenPlanner: () => setState(() => _selectedIndex = 1),
               ),
               const _UpcomingMilestoneTab(
                 badge: 'Upcoming — Milestone M2',
                 icon: Icons.event_note_rounded,
                 title: 'Study Planner',
                 description:
-                    'Upcoming, Overdue, and Completed deadline lists, subject filters, and quick edits will be implemented in Milestone M2.',
+                    'Upcoming, Overdue, and Completed deadline lists, day/week agenda grouping, subject filters, and quick rescheduling will be implemented in Stage M2.4.',
               ),
               _UpcomingSettingsTab(
                 email: user?.email ?? 'Signed-in student',
@@ -90,27 +160,54 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
   }
 }
 
-class _HomeTabPlaceholder extends StatelessWidget {
-  const _HomeTabPlaceholder({
+class _HomeDashboardTab extends ConsumerWidget {
+  const _HomeDashboardTab({
     required this.email,
-    required this.timezone,
     required this.isLoggingOut,
     required this.onLogout,
+    required this.onRefresh,
+    required this.onComplete,
+    required this.onOpenPlanner,
   });
 
   final String email;
-  final String timezone;
   final bool isLoggingOut;
   final VoidCallback onLogout;
+  final Future<void> Function() onRefresh;
+  final ValueChanged<RankedDeadlineModel> onComplete;
+  final VoidCallback onOpenPlanner;
+
+  static String _greetingForHour(int hour) {
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  static String _errorMessageFrom(Object error) {
+    if (error is ApiException) return error.message;
+    return 'Unable to load your deadlines. Please try again.';
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final rankedAsync = ref.watch(rankedDeadlinesProvider);
+    final completedAsync = ref.watch(
+      deadlinesListProvider(const DeadlineListFilter(status: 'completed')),
+    );
+    final completedList = completedAsync.asData?.value;
+    final hasCompletedError = completedAsync.hasError && completedList == null;
+    final isLoadingCompleted =
+        completedAsync.isLoading && completedList == null;
+    final baseCompletedCount = completedList?.length ?? 0;
+    final greeting = _greetingForHour(DateTime.now().hour);
 
-    return SingleChildScrollView(
-      padding: KheyalSpacing.screenPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return RefreshIndicator(
+      color: KheyalColors.primary,
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: KheyalSpacing.screenPadding,
         children: [
           Row(
             children: [
@@ -128,13 +225,16 @@ class _HomeTabPlaceholder extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Kheyal',
+                      greeting,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.titleLarge?.copyWith(
                         color: KheyalColors.primary,
                       ),
                     ),
                     Text(
                       email,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(
                         color: KheyalColors.onSurfaceVariant,
@@ -154,91 +254,173 @@ class _HomeTabPlaceholder extends StatelessWidget {
             ],
           ),
           const SizedBox(height: KheyalSpacing.lg),
-          Text(
-            'Plan Smart. Move Forward.',
-            style: textTheme.headlineMedium?.copyWith(
-              color: KheyalColors.onSurface,
-            ),
-          ),
-          const SizedBox(height: KheyalSpacing.xs),
-          Text(
-            'Signed in securely • Timezone: $timezone',
-            style: textTheme.bodySmall?.copyWith(
-              color: KheyalColors.secondary,
-            ),
-          ),
-          const SizedBox(height: KheyalSpacing.lg),
-          KheyalCard(
-            padding: const EdgeInsets.all(KheyalSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _MilestonePill(label: 'Upcoming — Milestone M2'),
-                const SizedBox(height: KheyalSpacing.sm + 4),
-                Text(
-                  'Do This Next',
-                  style: textTheme.headlineSmall?.copyWith(
-                    color: KheyalColors.primary,
+          rankedAsync.when(
+            loading: () => const KheyalCard(
+              padding: EdgeInsets.all(KheyalSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: KheyalColors.primaryContainer,
+                    ),
                   ),
-                ),
-                const SizedBox(height: KheyalSpacing.xs + 2),
-                Text(
-                  'Your slack-ranked priority card and suggested start-by time will appear here in Milestone M2.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: KheyalColors.onSurfaceVariant,
+                  SizedBox(height: KheyalSpacing.md),
+                  Text('Loading your deadlines...'),
+                ],
+              ),
+            ),
+            error: (err, _) => KheyalCard(
+              padding: const EdgeInsets.all(KheyalSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  KheyalErrorBanner(message: _errorMessageFrom(err)),
+                  const SizedBox(height: KheyalSpacing.md),
+                  KheyalButton(
+                    label: 'Retry',
+                    onPressed: onRefresh,
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+            data: (data) {
+              final ranked = data.rankedDeadlines;
+              final effectiveCompletedCount =
+                  baseCompletedCount + data.optimisticCompletedDelta;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DailyProgressHeader(
+                    completedCount: effectiveCompletedCount,
+                    remainingCount: ranked.length,
+                    isLoadingCompleted: isLoadingCompleted,
+                    hasCompletedError: hasCompletedError,
+                    onRetryCompleted: () => ref.invalidate(
+                      deadlinesListProvider(
+                        const DeadlineListFilter(status: 'completed'),
+                      ),
+                    ),
+                  ),
+                  if (data.overdueCount > 0) ...[
+                    const SizedBox(height: KheyalSpacing.md),
+                    OverdueAlertBanner(
+                      overdueCount: data.overdueCount,
+                      onTap: onOpenPlanner,
+                    ),
+                  ],
+                  const SizedBox(height: KheyalSpacing.lg),
+                  if (ranked.isEmpty)
+                    _EmptyDashboardCard(
+                      hasCompletedTasks:
+                          !hasCompletedError && effectiveCompletedCount > 0,
+                    )
+                  else ...[
+                    HeroTaskCard(
+                      item: ranked.first,
+                      onComplete: () => onComplete(ranked.first),
+                    ),
+                    if (ranked.length > 1) ...[
+                      const SizedBox(height: KheyalSpacing.lg),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Up Next',
+                              style: textTheme.titleLarge?.copyWith(
+                                color: KheyalColors.onSurface,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: KheyalSpacing.sm,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: KheyalColors.surfaceLow,
+                              borderRadius: BorderRadius.circular(
+                                KheyalSpacing.radiusSm,
+                              ),
+                            ),
+                            child: Text(
+                              '${ranked.length - 1}',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: KheyalColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: KheyalSpacing.sm + 4),
+                      for (final item in ranked.skip(1)) ...[
+                        DeadlineListTile(
+                          item: item,
+                          onComplete: () => onComplete(item),
+                        ),
+                        const SizedBox(height: KheyalSpacing.sm + 2),
+                      ],
+                    ],
+                  ],
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyDashboardCard extends StatelessWidget {
+  const _EmptyDashboardCard({required this.hasCompletedTasks});
+
+  final bool hasCompletedTasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return KheyalCard(
+      padding: const EdgeInsets.all(KheyalSpacing.lg),
+      child: Column(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: const BoxDecoration(
+              color: KheyalColors.primaryFixed,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              hasCompletedTasks
+                  ? Icons.task_alt_rounded
+                  : Icons.event_available_rounded,
+              color: KheyalColors.primary,
+              size: 28,
             ),
           ),
           const SizedBox(height: KheyalSpacing.md),
-          KheyalCard(
-            padding: const EdgeInsets.all(KheyalSpacing.md),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: KheyalColors.primaryFixed,
-                    borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
-                  ),
-                  child: const Icon(
-                    Icons.add_task_rounded,
-                    color: KheyalColors.primary,
-                  ),
-                ),
-                const SizedBox(width: KheyalSpacing.sm + 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Smart Task Capture (M2)',
-                        style: textTheme.titleMedium?.copyWith(
-                          color: KheyalColors.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: KheyalSpacing.xs),
-                      Text(
-                        'One-line deadline parsing with editable preview confirmation arrives in Milestone M2.',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: KheyalColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+          Text(
+            hasCompletedTasks ? 'All caught up!' : 'No active deadlines yet',
+            style: textTheme.headlineSmall?.copyWith(
+              color: KheyalColors.onSurface,
             ),
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: KheyalSpacing.lg),
-          KheyalButton(
-            label: 'Log Out',
-            variant: KheyalButtonVariant.secondary,
-            isLoading: isLoggingOut,
-            onPressed: onLogout,
+          const SizedBox(height: KheyalSpacing.xs + 2),
+          Text(
+            hasCompletedTasks
+                ? 'Every tracked deadline is completed. Pull down anytime to refresh.'
+                : 'Your ranked "Do This Next" tasks will appear here once you add deadlines.',
+            style: textTheme.bodyMedium?.copyWith(
+              color: KheyalColors.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),

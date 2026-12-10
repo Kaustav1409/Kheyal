@@ -31,11 +31,26 @@ class KheyalDateUtils {
   }
 
   /// Formats a suggested start-by timestamp in local time.
+  ///
+  /// Distinguishes why a suggestion is unavailable (PD-L-01):
+  /// - Missing both due date and effort.
+  /// - Missing due date only (task has effort).
+  /// - Missing effort only (task has due date).
   static String formatStartBy(
     DateTime? suggestedStartBy, {
     bool isApproximate = false,
+    bool hasDueDate = true,
+    bool hasEffort = false,
   }) {
-    if (suggestedStartBy == null) return 'Add effort to suggest start time';
+    if (suggestedStartBy == null) {
+      if (!hasDueDate && !hasEffort) {
+        return 'Add due date and effort to suggest start time';
+      }
+      if (!hasDueDate) {
+        return 'Add due date to suggest start time';
+      }
+      return 'Add effort to suggest start time';
+    }
     final formatted = _dayMonthTimeFormat.format(suggestedStartBy.toLocal());
     return isApproximate ? '~$formatted (approx.)' : formatted;
   }

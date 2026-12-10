@@ -12,6 +12,60 @@ import 'package:kheyal_mobile/features/auth/presentation/onboarding_screen.dart'
 import 'package:kheyal_mobile/features/auth/presentation/signup_screen.dart';
 import 'package:kheyal_mobile/features/auth/providers/auth_controller.dart';
 import 'package:kheyal_mobile/features/dashboard/presentation/home_shell_screen.dart';
+import 'package:kheyal_mobile/features/deadlines/data/deadline_model.dart';
+import 'package:kheyal_mobile/features/deadlines/data/deadline_repository.dart';
+import 'package:kheyal_mobile/features/deadlines/providers/deadlines_providers.dart';
+
+class _EmptyDeadlineRepository implements DeadlineRepository {
+  @override
+  Future<RankedNextResponse> getNext() async =>
+      const RankedNextResponse(rankedDeadlines: [], overdueCount: 0);
+
+  @override
+  Future<List<DeadlineModel>> list({
+    String status = 'active',
+    String? subject,
+  }) async =>
+      const [];
+
+  @override
+  Future<CreateDeadlineResult> create({
+    required String title,
+    String? subject,
+    DateTime? dueAt,
+    bool hasDueTime = true,
+    double? effortHours,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> delete(String id) async {}
+
+  @override
+  Future<DeadlineModel> getById(String id) async => throw UnimplementedError();
+
+  @override
+  Future<ParsedDeadlinePreview> parse({
+    required String text,
+    String? timezone,
+  }) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<DeadlineModel> update(
+    String id, {
+    String? title,
+    String? subject,
+    bool clearSubject = false,
+    DateTime? dueAt,
+    bool clearDueAt = false,
+    bool? hasDueTime,
+    double? effortHours,
+    bool clearEffortHours = false,
+    String? status,
+  }) async =>
+      throw UnimplementedError();
+}
 
 class _UiFakeTokenStorage implements TokenStorage {
   _UiFakeTokenStorage({this.token, this.onboarding = false});
@@ -235,6 +289,7 @@ void main() {
           overrides: [
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
+            deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
           ],
           child: const KheyalApp(useGoogleFonts: false),
         ),
@@ -284,6 +339,7 @@ void main() {
           overrides: [
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
+            deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
           ],
           child: const KheyalApp(useGoogleFonts: false),
         ),
@@ -292,7 +348,6 @@ void main() {
 
       expect(find.byType(HomeShellScreen), findsOneWidget);
       expect(find.text('student@college.edu'), findsOneWidget);
-      expect(find.text('Upcoming — Milestone M2'), findsOneWidget);
 
       // Switch to Planner tab -> explicitly marked upcoming M2.
       await tester.tap(find.text('Planner'));
@@ -370,6 +425,7 @@ void main() {
           overrides: [
             tokenStorageProvider.overrideWithValue(authedStorage),
             authRepositoryProvider.overrideWithValue(repo),
+            deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
           ],
           child: const KheyalApp(useGoogleFonts: false),
         ),

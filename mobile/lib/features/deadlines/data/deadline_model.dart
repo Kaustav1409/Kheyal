@@ -201,10 +201,15 @@ class RankedNextResponse {
   const RankedNextResponse({
     required this.rankedDeadlines,
     required this.overdueCount,
+    this.optimisticCompletedDelta = 0,
   });
 
   final List<RankedDeadlineModel> rankedDeadlines;
   final int overdueCount;
+
+  /// Number of tasks currently mid-flight in optimistic completion so UI
+  /// progress totals stay stable until `deadlinesListProvider(completed)` refreshes.
+  final int optimisticCompletedDelta;
 
   factory RankedNextResponse.fromJson(Object? json) {
     if (json is! Map<String, dynamic>) {

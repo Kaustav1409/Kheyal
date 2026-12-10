@@ -36,31 +36,68 @@ final rankedDeadlinesProvider =
 );
 
 class RankedDeadlinesNotifier extends AsyncNotifier<RankedNextResponse> {
+  int _accountEpoch = 0;
   final Set<String> _inFlightCompleteIds = <String>{};
+  final Set<String> _inFlightUndoIds = <String>{};
 
   DeadlineRepository get _repository => ref.read(deadlineRepositoryProvider);
 
   @override
   Future<RankedNextResponse> build() async {
+    final userId = ref.watch(
+      authControllerProvider.select((state) => state.user?.id),
+    );
+    _accountEpoch++;
     _inFlightCompleteIds.clear();
+    _inFlightUndoIds.clear();
+    if (userId == null) {
+      return const RankedNextResponse(rankedDeadlines: [], overdueCount: 0);
+    }
     return _repository.getNext();
   }
 
   Future<void> refresh() async {
+    final epoch = _accountEpoch;
+    final userId = ref.read(authControllerProvider).user?.id;
+    if (userId == null) {
+      state = const AsyncData(
+        RankedNextResponse(rankedDeadlines: [], overdueCount: 0),
+      );
+      return;
+    }
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _repository.getNext());
+    final result = await AsyncValue.guard(() => _repository.getNext());
+    if (epoch != _accountEpoch) return;
+    final data = result.asData?.value;
+    if (data != null && _inFlightCompleteIds.isNotEmpty) {
+      final filtered = data.rankedDeadlines
+          .where((item) => !_inFlightCompleteIds.contains(item.deadline.id))
+          .toList();
+      state = AsyncData(
+        RankedNextResponse(
+          rankedDeadlines: filtered,
+          overdueCount: filtered.where((item) => item.isOverdue).length,
+          optimisticCompletedDelta: _inFlightCompleteIds.length,
+        ),
+      );
+      return;
+    }
+    state = result;
   }
 
   /// Optimistically removes [deadlineId] from the ranked list and marks it completed.
   ///
-  /// Concurrency-safe (L-01): ignores duplicate in-flight requests for the same
-  /// [deadlineId], preserves other concurrent successful completions, and rolls
-  /// back only the failed task if the server request fails.
+  /// Concurrency & account-epoch safe (M-01 / R2-M-01 / R2-L-01):
+  /// - Ignores duplicate in-flight requests for the same [deadlineId].
+  /// - Aborts without mutating state or new-account guards if the account changes mid-flight.
+  /// - Rolls back only when PATCH itself fails; preserves optimistic removal if the
+  ///   subsequent GET `/deadlines/next` refresh fails transiently.
   Future<String?> completeDeadline(String deadlineId) async {
     if (_inFlightCompleteIds.contains(deadlineId)) {
       return null;
     }
 
+    final epoch = _accountEpoch;
     _inFlightCompleteIds.add(deadlineId);
     RankedDeadlineModel? removedItem;
 
@@ -80,18 +117,34 @@ class RankedDeadlinesNotifier extends AsyncNotifier<RankedNextResponse> {
           RankedNextResponse(
             rankedDeadlines: remaining,
             overdueCount: remaining.where((item) => item.isOverdue).length,
+            optimisticCompletedDelta: _inFlightCompleteIds.length,
           ),
         );
       }
     }
 
+    // Step 1: Server PATCH — only a PATCH failure triggers per-item rollback.
     try {
       await _repository.update(deadlineId, status: 'completed');
+    } on ApiException catch (err) {
+      if (epoch != _accountEpoch) return null;
       _inFlightCompleteIds.remove(deadlineId);
+      _restoreFailedItem(removedItem);
+      return err.message;
+    } catch (_) {
+      if (epoch != _accountEpoch) return null;
+      _inFlightCompleteIds.remove(deadlineId);
+      _restoreFailedItem(removedItem);
+      return 'Unable to complete deadline. Please try again.';
+    }
 
-      // Refresh authoritative ranking from server without re-introducing
-      // any other tasks that are still mid-flight.
+    if (epoch != _accountEpoch) return null;
+    _inFlightCompleteIds.remove(deadlineId);
+
+    // Step 2: Authoritative GET refresh — never roll back an already-completed task.
+    try {
       final fresh = await _repository.getNext();
+      if (epoch != _accountEpoch) return null;
       final filtered = _inFlightCompleteIds.isEmpty
           ? fresh.rankedDeadlines
           : fresh.rankedDeadlines
@@ -101,19 +154,26 @@ class RankedDeadlinesNotifier extends AsyncNotifier<RankedNextResponse> {
         RankedNextResponse(
           rankedDeadlines: filtered,
           overdueCount: filtered.where((item) => item.isOverdue).length,
+          optimisticCompletedDelta: _inFlightCompleteIds.length,
         ),
       );
-      ref.invalidate(deadlinesListProvider);
-      return null;
-    } on ApiException catch (err) {
-      _inFlightCompleteIds.remove(deadlineId);
-      _restoreFailedItem(removedItem);
-      return err.message;
     } catch (_) {
-      _inFlightCompleteIds.remove(deadlineId);
-      _restoreFailedItem(removedItem);
-      return 'Unable to complete deadline. Please try again.';
+      if (epoch != _accountEpoch) return null;
+      final latest = state.asData?.value;
+      if (latest != null) {
+        state = AsyncData(
+          RankedNextResponse(
+            rankedDeadlines: latest.rankedDeadlines,
+            overdueCount: latest.overdueCount,
+            optimisticCompletedDelta: _inFlightCompleteIds.length,
+          ),
+        );
+      }
     }
+
+    if (epoch != _accountEpoch) return null;
+    ref.invalidate(deadlinesListProvider);
+    return null;
   }
 
   void _restoreFailedItem(RankedDeadlineModel? failedItem) {
@@ -131,22 +191,54 @@ class RankedDeadlinesNotifier extends AsyncNotifier<RankedNextResponse> {
       RankedNextResponse(
         rankedDeadlines: restored,
         overdueCount: restored.where((item) => item.isOverdue).length,
+        optimisticCompletedDelta: _inFlightCompleteIds.length,
       ),
     );
   }
 
   /// Re-activates a recently completed deadline (5-second Undo SnackBar).
+  ///
+  /// Concurrency & account-epoch safe (M-02 / R2-M-01): ignores duplicate
+  /// in-flight Undo requests, filters out concurrently completing tasks, and
+  /// never mutates state or clears a new account's guards after an account switch.
   Future<String?> undoCompleteDeadline(String deadlineId) async {
+    if (_inFlightUndoIds.contains(deadlineId)) {
+      return null;
+    }
+
+    final epoch = _accountEpoch;
+    _inFlightUndoIds.add(deadlineId);
     try {
       await _repository.update(deadlineId, status: 'active');
+      if (epoch != _accountEpoch) return null;
+
       final fresh = await _repository.getNext();
-      state = AsyncData(fresh);
+      if (epoch != _accountEpoch) return null;
+
+      final filtered = _inFlightCompleteIds.isEmpty
+          ? fresh.rankedDeadlines
+          : fresh.rankedDeadlines
+              .where((item) => !_inFlightCompleteIds.contains(item.deadline.id))
+              .toList();
+      state = AsyncData(
+        RankedNextResponse(
+          rankedDeadlines: filtered,
+          overdueCount: filtered.where((item) => item.isOverdue).length,
+          optimisticCompletedDelta: _inFlightCompleteIds.length,
+        ),
+      );
       ref.invalidate(deadlinesListProvider);
       return null;
     } on ApiException catch (err) {
+      if (epoch != _accountEpoch) return null;
       return err.message;
     } catch (_) {
+      if (epoch != _accountEpoch) return null;
       return 'Unable to undo completion. Please try again.';
+    } finally {
+      if (epoch == _accountEpoch) {
+        _inFlightUndoIds.remove(deadlineId);
+      }
     }
   }
 }
@@ -154,6 +246,12 @@ class RankedDeadlinesNotifier extends AsyncNotifier<RankedNextResponse> {
 final deadlinesListProvider =
     FutureProvider.family<List<DeadlineModel>, DeadlineListFilter>(
   (ref, filter) async {
+    final userId = ref.watch(
+      authControllerProvider.select((state) => state.user?.id),
+    );
+    if (userId == null) {
+      return const [];
+    }
     final repository = ref.watch(deadlineRepositoryProvider);
     return repository.list(status: filter.status, subject: filter.subject);
   },
