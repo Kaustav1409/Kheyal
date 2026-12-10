@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/router/route_paths.dart';
 import '../../../core/theme/kheyal_colors.dart';
 import '../../../core/theme/kheyal_spacing.dart';
 import '../../../core/widgets/kheyal_ambient_background.dart';
@@ -91,6 +93,13 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
     await ref.read(rankedDeadlinesProvider.notifier).refresh();
   }
 
+  void _openSmartCapture() {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.push(RoutePaths.capture);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
@@ -111,6 +120,7 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
                 onRefresh: _handleRefresh,
                 onComplete: _handleComplete,
                 onOpenPlanner: () => setState(() => _selectedIndex = 1),
+                onOpenCapture: _openSmartCapture,
               ),
               const _UpcomingMilestoneTab(
                 badge: 'Upcoming — Milestone M2',
@@ -130,6 +140,17 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
           ),
         ),
       ),
+      floatingActionButton: _selectedIndex == 0
+          ? FloatingActionButton.extended(
+              key: const ValueKey('home_add_task_fab'),
+              tooltip: 'Add task',
+              onPressed: _openSmartCapture,
+              backgroundColor: KheyalColors.primary,
+              foregroundColor: KheyalColors.onPrimary,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add task'),
+            )
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         backgroundColor: KheyalColors.surfaceLowest,
@@ -168,6 +189,7 @@ class _HomeDashboardTab extends ConsumerWidget {
     required this.onRefresh,
     required this.onComplete,
     required this.onOpenPlanner,
+    required this.onOpenCapture,
   });
 
   final String email;
@@ -176,6 +198,7 @@ class _HomeDashboardTab extends ConsumerWidget {
   final Future<void> Function() onRefresh;
   final ValueChanged<RankedDeadlineModel> onComplete;
   final VoidCallback onOpenPlanner;
+  final VoidCallback onOpenCapture;
 
   static String _greetingForHour(int hour) {
     if (hour < 12) return 'Good morning';
@@ -207,7 +230,7 @@ class _HomeDashboardTab extends ConsumerWidget {
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: KheyalSpacing.screenPadding,
+        padding: KheyalSpacing.screenPadding.copyWith(bottom: 96),
         children: [
           Row(
             children: [
@@ -317,6 +340,7 @@ class _HomeDashboardTab extends ConsumerWidget {
                     _EmptyDashboardCard(
                       hasCompletedTasks:
                           !hasCompletedError && effectiveCompletedCount > 0,
+                      onAddTask: onOpenCapture,
                     )
                   else ...[
                     HeroTaskCard(
@@ -377,9 +401,13 @@ class _HomeDashboardTab extends ConsumerWidget {
 }
 
 class _EmptyDashboardCard extends StatelessWidget {
-  const _EmptyDashboardCard({required this.hasCompletedTasks});
+  const _EmptyDashboardCard({
+    required this.hasCompletedTasks,
+    required this.onAddTask,
+  });
 
   final bool hasCompletedTasks;
+  final VoidCallback onAddTask;
 
   @override
   Widget build(BuildContext context) {
@@ -421,6 +449,12 @@ class _EmptyDashboardCard extends StatelessWidget {
               color: KheyalColors.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: KheyalSpacing.md),
+          KheyalButton(
+            key: const ValueKey('empty_add_task_button'),
+            label: hasCompletedTasks ? 'Add another deadline' : 'Add a deadline',
+            onPressed: onAddTask,
           ),
         ],
       ),

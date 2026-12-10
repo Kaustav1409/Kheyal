@@ -7,6 +7,7 @@ import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/providers/auth_controller.dart';
 import '../../features/dashboard/presentation/home_shell_screen.dart';
+import '../../features/deadlines/presentation/smart_capture_screen.dart';
 import 'route_paths.dart';
 
 /// Bridges routing-relevant Riverpod [authControllerProvider] changes into GoRouter.
@@ -90,6 +91,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.home,
         builder: (context, state) => const HomeShellScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.capture,
+        builder: (context, state) => const SmartCaptureScreen(),
       ),
     ],
   );

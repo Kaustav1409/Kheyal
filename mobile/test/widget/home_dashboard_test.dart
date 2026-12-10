@@ -656,5 +656,28 @@ void main() {
       );
       expect(find.text('Estimated effort: 2h'), findsOneWidget);
     });
+
+    testWidgets('shows Add task FAB on Home tab and hides it on Planner and Settings tabs', (tester) async {
+      _setViewport(tester, const Size(393, 852));
+      final repo = _DashFakeDeadlineRepository();
+
+      await _pumpDashboard(tester, repo);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('home_add_task_fab')), findsOneWidget);
+      expect(find.byKey(const ValueKey('empty_add_task_button')), findsOneWidget);
+
+      await tester.tap(find.text('Planner'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home_add_task_fab')), findsNothing);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home_add_task_fab')), findsNothing);
+
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('home_add_task_fab')), findsOneWidget);
+    });
   });
 }

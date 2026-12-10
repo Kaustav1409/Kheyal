@@ -396,5 +396,46 @@ void main() {
 
       expect(find.byType(HomeShellScreen), findsOneWidget);
     });
+
+    test('resolveAuthRedirect protects /capture for unauthenticated users and permits authenticated users', () {
+      expect(
+        resolveAuthRedirect(
+          authState: const AuthState(
+            status: AuthStatus.unauthenticated,
+            onboardingCompleted: true,
+          ),
+          currentLocation: RoutePaths.capture,
+        ),
+        RoutePaths.login,
+      );
+
+      expect(
+        resolveAuthRedirect(
+          authState: const AuthState(
+            status: AuthStatus.unauthenticated,
+            onboardingCompleted: false,
+          ),
+          currentLocation: RoutePaths.capture,
+        ),
+        RoutePaths.onboarding,
+      );
+
+      expect(
+        resolveAuthRedirect(
+          authState: AuthState(
+            status: AuthStatus.authenticated,
+            onboardingCompleted: true,
+            user: UserModel(
+              id: 'u-cap',
+              email: 'student@college.edu',
+              timezone: 'Asia/Kolkata',
+              createdAt: DateTime.utc(2026, 12, 9),
+            ),
+          ),
+          currentLocation: RoutePaths.capture,
+        ),
+        isNull,
+      );
+    });
   });
 }

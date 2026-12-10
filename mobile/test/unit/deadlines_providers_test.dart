@@ -85,6 +85,8 @@ class _FakeDeadlineRepository implements DeadlineRepository {
   final List<String> updateStatuses = [];
   final Map<String, Completer<void>> updateCompleters = {};
   Completer<RankedNextResponse>? nextCompleter;
+  Completer<ParsedDeadlinePreview>? parseCompleter;
+  Completer<CreateDeadlineResult>? createCompleter;
   final Set<String> failUpdateIds = {};
   Map<String, List<RankedDeadlineModel>>? rankedByUserId;
   Map<String, List<DeadlineModel>>? completedByUserId;
@@ -117,6 +119,11 @@ class _FakeDeadlineRepository implements DeadlineRepository {
     required String text,
     String? timezone,
   }) async {
+    if (parseCompleter != null) {
+      final completer = parseCompleter!;
+      parseCompleter = null;
+      return completer.future;
+    }
     if (parseError != null) throw parseError!;
     return ParsedDeadlinePreview(
       title: text,
@@ -137,6 +144,11 @@ class _FakeDeadlineRepository implements DeadlineRepository {
     double? effortHours,
   }) async {
     createCalls++;
+    if (createCompleter != null) {
+      final completer = createCompleter!;
+      createCompleter = null;
+      return completer.future;
+    }
     final created = DeadlineModel(
       id: 'created-$createCalls',
       title: title,
@@ -633,6 +645,122 @@ void main() {
       expect(
         container.read(taskCaptureControllerProvider).step,
         CaptureStep.saved,
+      );
+    });
+
+    test('TaskCaptureController account switch resets draft and discards late parseText response', () async {
+      final storage = _TestTokenStorage()..token = 'tok-user-a';
+      final authRepo = _SwitchableAuthRepository();
+      final isolatedRepo = _FakeDeadlineRepository();
+      final isolatedContainer = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          deadlineRepositoryProvider.overrideWithValue(isolatedRepo),
+        ],
+      );
+      addTearDown(isolatedContainer.dispose);
+
+      await isolatedContainer.read(authControllerProvider.notifier).bootstrap();
+
+      final completer = Completer<ParsedDeadlinePreview>();
+      isolatedRepo.parseCompleter = completer;
+
+      final captureNotifier =
+          isolatedContainer.read(taskCaptureControllerProvider.notifier);
+      final parseFuture = captureNotifier.parseText('User A secret task');
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).step,
+        CaptureStep.parsing,
+      );
+
+      // User A logs out and User B logs in while User A's parse is still in flight.
+      await isolatedContainer.read(authControllerProvider.notifier).logout();
+      await isolatedContainer.read(authControllerProvider.notifier).login(
+            email: 'b@college.edu',
+            password: 'Password123!',
+          );
+
+      // User B sees a clean idle capture state.
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).step,
+        CaptureStep.idle,
+      );
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).preview,
+        isNull,
+      );
+
+      // User A's late parse completes — must be discarded.
+      completer.complete(
+        const ParsedDeadlinePreview(
+          title: 'User A secret task',
+          hasDueTime: false,
+          warnings: [],
+        ),
+      );
+      expect(await parseFuture, isFalse);
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).step,
+        CaptureStep.idle,
+      );
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).preview,
+        isNull,
+      );
+    });
+
+    test('TaskCaptureController account switch discards late confirmAndSave response', () async {
+      final storage = _TestTokenStorage()..token = 'tok-user-a';
+      final authRepo = _SwitchableAuthRepository();
+      final isolatedRepo = _FakeDeadlineRepository();
+      final isolatedContainer = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          deadlineRepositoryProvider.overrideWithValue(isolatedRepo),
+        ],
+      );
+      addTearDown(isolatedContainer.dispose);
+
+      await isolatedContainer.read(authControllerProvider.notifier).bootstrap();
+
+      final completer = Completer<CreateDeadlineResult>();
+      isolatedRepo.createCompleter = completer;
+
+      final captureNotifier =
+          isolatedContainer.read(taskCaptureControllerProvider.notifier);
+      final saveFuture = captureNotifier.confirmAndSave(
+        title: 'User A late save',
+      );
+
+      await isolatedContainer.read(authControllerProvider.notifier).logout();
+      await isolatedContainer.read(authControllerProvider.notifier).login(
+            email: 'b@college.edu',
+            password: 'Password123!',
+          );
+
+      completer.complete(
+        CreateDeadlineResult(
+          deadline: DeadlineModel(
+            id: 'd-late-a',
+            title: 'User A late save',
+            hasDueTime: false,
+            status: 'active',
+            createdAt: DateTime.utc(2026, 12, 11),
+            updatedAt: DateTime.utc(2026, 12, 11),
+          ),
+          remindersScheduled: 1,
+        ),
+      );
+      expect(await saveFuture, isNull);
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).step,
+        CaptureStep.idle,
+      );
+      expect(
+        isolatedContainer.read(taskCaptureControllerProvider).lastSavedResult,
+        isNull,
       );
     });
   });

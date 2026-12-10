@@ -307,10 +307,23 @@ final taskCaptureControllerProvider =
 );
 
 class TaskCaptureController extends Notifier<TaskCaptureState> {
+  int _accountEpoch = 0;
+
   @override
-  TaskCaptureState build() => const TaskCaptureState();
+  TaskCaptureState build() {
+    // Watch authenticated user identity so logout / account switch immediately
+    // resets any draft/preview and invalidates in-flight parse/save requests.
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
+    _accountEpoch++;
+    return const TaskCaptureState();
+  }
 
   DeadlineRepository get _repository => ref.read(deadlineRepositoryProvider);
+
+  bool _isStaleAccount(int epoch, String? capturedUserId) {
+    if (epoch != _accountEpoch) return true;
+    return ref.read(authControllerProvider).user?.id != capturedUserId;
+  }
 
   /// Calls `POST /deadlines/parse` without saving to PostgreSQL (mandatory preview step).
   Future<bool> parseText(String text, {String? timezone}) async {
@@ -324,6 +337,8 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
     }
     if (state.isBusy) return false;
 
+    final epoch = _accountEpoch;
+    final capturedUserId = ref.read(authControllerProvider).user?.id;
     state = state.copyWith(
       step: CaptureStep.parsing,
       rawText: trimmed,
@@ -333,12 +348,14 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
 
     try {
       final preview = await _repository.parse(text: trimmed, timezone: timezone);
+      if (_isStaleAccount(epoch, capturedUserId)) return false;
       state = state.copyWith(
         step: CaptureStep.previewReady,
         preview: preview,
       );
       return true;
     } on ApiException catch (err) {
+      if (_isStaleAccount(epoch, capturedUserId)) return false;
       state = state.copyWith(
         step: state.preview != null ? CaptureStep.previewReady : CaptureStep.idle,
         errorMessage: err.message,
@@ -346,6 +363,7 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
       );
       return false;
     } catch (_) {
+      if (_isStaleAccount(epoch, capturedUserId)) return false;
       state = state.copyWith(
         step: state.preview != null ? CaptureStep.previewReady : CaptureStep.idle,
         errorMessage: 'Unable to parse deadline. Please try again.',
@@ -364,6 +382,8 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
   }) async {
     if (state.isBusy) return null;
 
+    final epoch = _accountEpoch;
+    final capturedUserId = ref.read(authControllerProvider).user?.id;
     state = state.copyWith(step: CaptureStep.saving, clearError: true);
 
     try {
@@ -374,6 +394,7 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
         hasDueTime: hasDueTime,
         effortHours: effortHours,
       );
+      if (_isStaleAccount(epoch, capturedUserId)) return null;
       state = state.copyWith(
         step: CaptureStep.saved,
         lastSavedResult: result,
@@ -382,6 +403,7 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
       ref.invalidate(deadlinesListProvider);
       return result;
     } on ApiException catch (err) {
+      if (_isStaleAccount(epoch, capturedUserId)) return null;
       state = state.copyWith(
         step: CaptureStep.previewReady,
         errorMessage: err.message,
@@ -389,12 +411,18 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
       );
       return null;
     } catch (_) {
+      if (_isStaleAccount(epoch, capturedUserId)) return null;
       state = state.copyWith(
         step: CaptureStep.previewReady,
         errorMessage: 'Unable to save deadline. Please try again.',
       );
       return null;
     }
+  }
+
+  void clearError() {
+    if (state.errorMessage == null && state.fieldErrors.isEmpty) return;
+    state = state.copyWith(clearError: true);
   }
 
   void reset() {
