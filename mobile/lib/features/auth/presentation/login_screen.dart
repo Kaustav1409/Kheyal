@@ -136,7 +136,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 KheyalTextField(
                   label: 'Email address',
                   controller: _emailController,
-                  hintText: 'student@college.edu',
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   enabled: !isSubmitting,
@@ -233,7 +232,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: KheyalSpacing.md),
                 KheyalButton(
-                  label: 'Log In',
+                  label: 'Log in',
                   isLoading: isSubmitting,
                   onPressed: _submit,
                 ),
@@ -283,7 +282,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: TextButton.styleFrom(
                         foregroundColor: KheyalColors.primaryContainer,
                       ),
-                      child: const Text('Create an account'),
+                      child: const Text('Create an account.'),
                     ),
                   ],
                 ),

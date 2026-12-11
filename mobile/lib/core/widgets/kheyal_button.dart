@@ -13,6 +13,7 @@ class KheyalButton extends StatelessWidget {
     this.isLoading = false,
     this.leading,
     this.trailing,
+    this.backgroundColor,
   });
 
   final String label;
@@ -21,6 +22,7 @@ class KheyalButton extends StatelessWidget {
   final bool isLoading;
   final Widget? leading;
   final Widget? trailing;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +68,9 @@ class KheyalButton extends StatelessWidget {
 
     return FilledButton(
       onPressed: effectiveOnPressed,
+      style: backgroundColor != null
+          ? FilledButton.styleFrom(backgroundColor: backgroundColor)
+          : null,
       child: content,
     );
   }

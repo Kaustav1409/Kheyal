@@ -13,8 +13,9 @@ import 'widgets/google_placeholder_button.dart';
 /// Stitch `04. Sign Up (Refined)` (`f8d4877a190e46669093c4b5f75ccd06`) and inline
 /// `04b. Sign Up — Validation & Success State (Refined)` (`d0fcb39f5d4c42b5b4042f13db939c19`).
 ///
-/// Per owner decision for Milestone M1, registration collects Email + Password
-/// only (`display_name` database support is deferred to Milestone M3).
+/// Collects Full name (`displayName`), Email address, Password, and Confirm
+/// password. Role-selection and Terms/Privacy persistence remain deferred until
+/// backend schema support is approved.
 class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({super.key});
 
@@ -198,7 +199,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 KheyalTextField(
                   label: 'Email address',
                   controller: _emailController,
-                  hintText: 'student@college.edu',
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   enabled: !isSubmitting,
@@ -319,7 +319,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 ),
                 const SizedBox(height: KheyalSpacing.lg + 4),
                 KheyalButton(
-                  label: 'Create Account',
+                  label: 'Create account',
                   trailing: const Icon(Icons.arrow_forward_rounded, size: 18),
                   isLoading: isSubmitting,
                   onPressed: _submit,
@@ -370,7 +370,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       style: TextButton.styleFrom(
                         foregroundColor: KheyalColors.primaryContainer,
                       ),
-                      child: const Text('Log In'),
+                      child: const Text('Log in'),
                     ),
                   ],
                 ),

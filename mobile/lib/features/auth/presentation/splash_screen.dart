@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/kheyal_colors.dart';
 import '../../../core/theme/kheyal_spacing.dart';
 import '../../../core/widgets/kheyal_button.dart';
@@ -27,6 +29,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   late final AnimationController _outerOrbitController;
   late final AnimationController _innerOrbitController;
   late final AnimationController _pulseController;
+  Timer? _minDurationTimer;
+  bool _timerStarted = false;
 
   @override
   void initState() {
@@ -43,6 +47,26 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
+
+    // Start the minimum 3-second display timer only once SplashScreen is
+    // actually mounted and its first frame is rendered on screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _timerStarted) return;
+      _timerStarted = true;
+
+      if (ref.read(splashMinDurationElapsedProvider)) return;
+
+      final minDuration = ref.read(splashMinDurationProvider);
+      if (minDuration <= Duration.zero) {
+        ref.read(splashMinDurationElapsedProvider.notifier).markElapsed();
+        return;
+      }
+
+      _minDurationTimer = Timer(minDuration, () {
+        if (!mounted) return;
+        ref.read(splashMinDurationElapsedProvider.notifier).markElapsed();
+      });
+    });
   }
 
   @override
@@ -69,6 +93,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   void dispose() {
+    _minDurationTimer?.cancel();
     _outerOrbitController.dispose();
     _innerOrbitController.dispose();
     _pulseController.dispose();
@@ -432,7 +457,7 @@ class _OrbitPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: KheyalColors.surfaceLowest.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(KheyalSpacing.radiusFull),
@@ -452,16 +477,16 @@ class _OrbitPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 7,
-            height: 7,
+            width: 6,
+            height: 6,
             decoration: BoxDecoration(
               color: dotColor,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 5),
-          Icon(icon, size: 14, color: KheyalColors.primaryContainer),
           const SizedBox(width: 4),
+          Icon(icon, size: 13, color: KheyalColors.primaryContainer),
+          const SizedBox(width: 3),
           Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(

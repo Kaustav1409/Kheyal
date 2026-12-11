@@ -283,7 +283,29 @@ class _StudyPlannerScreenState extends ConsumerState<StudyPlannerScreen> {
                             key: const ValueKey('subject_chip_all'),
                             label: const Text('All'),
                             selected: activeSubject == null,
+                            showCheckmark: false,
+                            backgroundColor:
+                                KheyalColors.surfaceLowest.withValues(alpha: 0.88),
                             selectedColor: KheyalColors.primaryFixed,
+                            side: BorderSide(
+                              color: activeSubject == null
+                                  ? Colors.transparent
+                                  : KheyalColors.outlineVariant
+                                      .withValues(alpha: 0.28),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                KheyalSpacing.radiusFull,
+                              ),
+                            ),
+                            labelStyle: textTheme.labelMedium?.copyWith(
+                              color: activeSubject == null
+                                  ? KheyalColors.primary
+                                  : KheyalColors.onSurfaceVariant,
+                              fontWeight: activeSubject == null
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
                             onSelected: (_) =>
                                 setState(() => _selectedSubject = null),
                           ),
@@ -292,7 +314,29 @@ class _StudyPlannerScreenState extends ConsumerState<StudyPlannerScreen> {
                             ChoiceChip(
                               label: Text(subject),
                               selected: activeSubject == subject,
+                              showCheckmark: false,
+                              backgroundColor: KheyalColors.surfaceLowest
+                                  .withValues(alpha: 0.88),
                               selectedColor: KheyalColors.primaryFixed,
+                              side: BorderSide(
+                                color: activeSubject == subject
+                                    ? Colors.transparent
+                                    : KheyalColors.outlineVariant
+                                        .withValues(alpha: 0.28),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  KheyalSpacing.radiusFull,
+                                ),
+                              ),
+                              labelStyle: textTheme.labelMedium?.copyWith(
+                                color: activeSubject == subject
+                                    ? KheyalColors.primary
+                                    : KheyalColors.onSurfaceVariant,
+                                fontWeight: activeSubject == subject
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
                               onSelected: (_) => setState(
                                 () => _selectedSubject =
                                     activeSubject == subject ? null : subject,
@@ -482,8 +526,9 @@ class _PlannerDeadlineTile extends StatelessWidget {
 
     return KheyalCard(
       padding: EdgeInsets.zero,
+      elevated: !isHighlighted,
       color: isHighlighted
-          ? KheyalColors.primaryFixed.withValues(alpha: 0.65)
+          ? KheyalColors.primaryFixed.withValues(alpha: 0.72)
           : null,
       child: InkWell(
         key: ValueKey('planner_tile_${deadline.id}'),
@@ -501,11 +546,31 @@ class _PlannerDeadlineTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (hasSubject || deadline.isOverdue) ...[
+                    if (hasSubject || deadline.isOverdue || isHighlighted) ...[
                       Wrap(
                         spacing: KheyalSpacing.xs + 2,
                         runSpacing: KheyalSpacing.xs,
                         children: [
+                          if (isHighlighted && !isCompletedTab)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: KheyalColors.surfaceLowest,
+                                borderRadius: BorderRadius.circular(
+                                  KheyalSpacing.radiusFull,
+                                ),
+                              ),
+                              child: Text(
+                                'Up next',
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: KheyalColors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                           if (hasSubject)
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -513,7 +578,10 @@ class _PlannerDeadlineTile extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: KheyalColors.primaryFixed,
+                                color: isHighlighted
+                                    ? KheyalColors.surfaceLowest
+                                        .withValues(alpha: 0.85)
+                                    : KheyalColors.primaryFixed,
                                 borderRadius: BorderRadius.circular(
                                   KheyalSpacing.radiusFull,
                                 ),
@@ -550,18 +618,37 @@ class _PlannerDeadlineTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                     ],
-                    Text(
-                      deadline.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium?.copyWith(
-                        color: isCompletedTab
-                            ? KheyalColors.onSurfaceVariant
-                            : KheyalColors.onSurface,
-                        decoration:
-                            isCompletedTab ? TextDecoration.lineThrough : null,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (isHighlighted && !isCompletedTab) ...[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: KheyalColors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            deadline.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: isCompletedTab
+                                  ? KheyalColors.onSurfaceVariant
+                                  : KheyalColors.onSurface,
+                              decoration: isCompletedTab
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(

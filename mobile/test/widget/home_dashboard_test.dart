@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kheyal_mobile/app.dart';
 import 'package:kheyal_mobile/core/network/api_exception.dart';
+import 'package:kheyal_mobile/core/router/app_router.dart';
 import 'package:kheyal_mobile/core/storage/secure_token_storage.dart';
 import 'package:kheyal_mobile/features/auth/data/auth_repository.dart';
 import 'package:kheyal_mobile/features/auth/data/user_model.dart';
@@ -232,6 +233,7 @@ Future<void> _pumpDashboard(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        splashMinDurationProvider.overrideWithValue(Duration.zero),
         tokenStorageProvider.overrideWithValue(_DashFakeTokenStorage()),
         authRepositoryProvider.overrideWithValue(_DashFakeAuthRepository()),
         deadlineRepositoryProvider.overrideWithValue(deadlineRepo),
@@ -325,8 +327,9 @@ void main() {
         findsOneWidget,
       );
 
-      // Up Next (#2 and undated #3)
-      expect(find.text('Up Next'), findsOneWidget);
+      // Upcoming Tasks (#2 and undated #3)
+      expect(find.text('Upcoming Tasks'), findsOneWidget);
+      expect(find.byKey(const ValueKey('home_view_all_button')), findsOneWidget);
       expect(find.byType(DeadlineListTile), findsNWidgets(2));
       expect(find.text('DBMS Normalization Sheet'), findsOneWidget);
       expect(find.text('Read Faculty Notes'), findsOneWidget);
@@ -710,6 +713,43 @@ void main() {
         tester.element(find.byType(HomeShellScreen)),
       );
       expect(container.read(plannerTabProvider), PlannerTab.overdue);
+      expect(find.text('Study Planner'), findsOneWidget);
+    });
+
+    testWidgets('Stitch 06: tapping View All opens Planner with Upcoming tab selected', (tester) async {
+      _setViewport(tester, const Size(393, 852));
+      final repo = _DashFakeDeadlineRepository()
+        ..activeRanked = [
+          _makeRanked(
+            id: 'd-1',
+            title: 'Hero Deadline',
+            subject: 'DBMS',
+            rank: 1,
+            dueAt: DateTime.now().add(const Duration(hours: 10)).toUtc(),
+          ),
+          _makeRanked(
+            id: 'd-2',
+            title: 'Second Deadline',
+            subject: 'CN',
+            rank: 2,
+            dueAt: DateTime.now().add(const Duration(days: 2)).toUtc(),
+          ),
+        ];
+
+      await _pumpDashboard(tester, repo);
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeShellScreen)),
+      );
+      container.read(plannerTabProvider.notifier).select(PlannerTab.overdue);
+
+      final viewAll = find.byKey(const ValueKey('home_view_all_button'));
+      await tester.ensureVisible(viewAll);
+      await tester.tap(viewAll);
+      await tester.pumpAndSettle();
+
+      expect(container.read(plannerTabProvider), PlannerTab.upcoming);
       expect(find.text('Study Planner'), findsOneWidget);
     });
   });

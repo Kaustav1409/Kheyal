@@ -134,6 +134,19 @@ class _SmartCaptureScreenState extends ConsumerState<SmartCaptureScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Stitch 07 3-stage capture progress pill
+                Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _CaptureStepPill(
+                      activeIndex: isSaved
+                          ? 2
+                          : (captureState.preview != null ? 1 : 0),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.md),
+
                 // Header
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,38 +206,47 @@ class _SmartCaptureScreenState extends ConsumerState<SmartCaptureScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.edit_note_rounded,
-                              size: 20,
-                              color: KheyalColors.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Natural language',
-                                style: textTheme.labelMedium?.copyWith(
-                                  color: KheyalColors.primary,
-                                  fontWeight: FontWeight.w600,
+                        SizedBox(
+                          height: 40,
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.edit_note_rounded,
+                                size: 20,
+                                color: KheyalColors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Natural language',
+                                  style: textTheme.labelMedium?.copyWith(
+                                    color: KheyalColors.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (_inputController.text.isNotEmpty)
-                              TextButton.icon(
-                                key: const ValueKey('capture_clear_button'),
-                                onPressed: captureState.isBusy
-                                    ? null
-                                    : _handleClearInput,
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                  foregroundColor:
-                                      KheyalColors.onSurfaceVariant,
+                              if (_inputController.text.isNotEmpty)
+                                TextButton.icon(
+                                  key: const ValueKey('capture_clear_button'),
+                                  onPressed: captureState.isBusy
+                                      ? null
+                                      : _handleClearInput,
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 36),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    foregroundColor:
+                                        KheyalColors.onSurfaceVariant,
+                                  ),
+                                  icon:
+                                      const Icon(Icons.close_rounded, size: 16),
+                                  label: const Text('Clear'),
                                 ),
-                                icon: const Icon(Icons.close_rounded, size: 16),
-                                label: const Text('Clear'),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: KheyalSpacing.xs),
                         TextField(
@@ -233,6 +255,10 @@ class _SmartCaptureScreenState extends ConsumerState<SmartCaptureScreen> {
                           enabled: !captureState.isBusy,
                           minLines: 3,
                           maxLines: 5,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: KheyalColors.onSurface,
+                            height: 1.45,
+                          ),
                           textInputAction: TextInputAction.done,
                           onSubmitted: (_) {
                             if (!captureState.isBusy) _handleParse();
@@ -246,9 +272,35 @@ class _SmartCaptureScreenState extends ConsumerState<SmartCaptureScreen> {
                           decoration: InputDecoration(
                             hintText:
                                 'Example: Submit DBMS assignment tomorrow 5pm 2h',
+                            hintStyle: textTheme.bodyMedium?.copyWith(
+                              color: KheyalColors.onSurfaceVariant
+                                  .withValues(alpha: 0.65),
+                              height: 1.45,
+                            ),
                             filled: true,
                             fillColor: KheyalColors.surfaceLow,
+                            contentPadding: const EdgeInsets.all(
+                              KheyalSpacing.md,
+                            ),
                             border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                KheyalSpacing.radiusMd,
+                              ),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                KheyalSpacing.radiusMd,
+                              ),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                KheyalSpacing.radiusMd,
+                              ),
+                              borderSide: BorderSide.none,
+                            ),
+                            disabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(
                                 KheyalSpacing.radiusMd,
                               ),
@@ -256,48 +308,74 @@ class _SmartCaptureScreenState extends ConsumerState<SmartCaptureScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: KheyalSpacing.sm + 2),
-                        Text(
-                          'Try an example',
-                          style: textTheme.bodySmall?.copyWith(
-                            color: KheyalColors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: KheyalSpacing.xs + 2),
-                        Wrap(
-                          spacing: KheyalSpacing.xs + 2,
-                          runSpacing: KheyalSpacing.xs + 2,
-                          children: [
-                            for (final prompt in _examplePrompts)
-                              ActionChip(
-                                label: Text(
-                                  prompt,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: KheyalColors.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                backgroundColor: KheyalColors.surfaceLow,
-                                side: const BorderSide(
-                                  color: KheyalColors.outlineVariant,
-                                ),
-                                onPressed: captureState.isBusy
-                                    ? null
-                                    : () => _handleUseExample(prompt),
-                              ),
-                          ],
-                        ),
                         const SizedBox(height: KheyalSpacing.md),
                         KheyalButton(
                           key: const ValueKey('parse_deadline_button'),
                           label: captureState.preview == null
                               ? 'Parse deadline'
                               : 'Re-parse deadline',
+                          backgroundColor: KheyalColors.primary,
                           isLoading: isParsing,
                           onPressed: captureState.isBusy ? null : _handleParse,
                         ),
                       ],
                     ),
+                  ),
+
+                  const SizedBox(height: KheyalSpacing.sm + 4),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Try an example',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: KheyalColors.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: KheyalSpacing.xs + 2),
+                      Wrap(
+                        spacing: KheyalSpacing.xs + 2,
+                        runSpacing: KheyalSpacing.xs + 2,
+                        children: [
+                          for (final prompt in _examplePrompts)
+                            ActionChip(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              labelPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                prompt,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodySmall?.copyWith(
+                                  fontSize: 12.5,
+                                  color: KheyalColors.primary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              backgroundColor: KheyalColors.surfaceLowest
+                                  .withValues(alpha: 0.88),
+                              side: BorderSide(
+                                color: KheyalColors.outlineVariant
+                                    .withValues(alpha: 0.45),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  KheyalSpacing.radiusFull,
+                                ),
+                              ),
+                              onPressed: captureState.isBusy
+                                  ? null
+                                  : () => _handleUseExample(prompt),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
 
                   if (captureState.errorMessage != null) ...[
@@ -320,6 +398,60 @@ class _SmartCaptureScreenState extends ConsumerState<SmartCaptureScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CaptureStepPill extends StatelessWidget {
+  const _CaptureStepPill({required this.activeIndex});
+
+  final int activeIndex;
+
+  static const _labels = ['Input', 'Preview', 'Saved'];
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: KheyalColors.surfaceDefault.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(KheyalSpacing.radiusFull),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < _labels.length; i++)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: i == activeIndex
+                    ? KheyalColors.surfaceLowest
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(KheyalSpacing.radiusFull),
+                boxShadow: i == activeIndex
+                    ? [
+                        BoxShadow(
+                          color: KheyalColors.primary.withValues(alpha: 0.06),
+                          blurRadius: 6,
+                          offset: const Offset(0, 1),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                _labels[i],
+                style: textTheme.labelSmall?.copyWith(
+                  color: i == activeIndex
+                      ? KheyalColors.primary
+                      : KheyalColors.onSurfaceVariant,
+                  fontWeight:
+                      i == activeIndex ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -464,6 +596,7 @@ class _TaskSavedCard extends StatelessWidget {
           KheyalButton(
             key: const ValueKey('return_home_button'),
             label: 'Return to Home',
+            backgroundColor: KheyalColors.primary,
             onPressed: onReturnHome,
           ),
           const SizedBox(height: KheyalSpacing.sm + 2),

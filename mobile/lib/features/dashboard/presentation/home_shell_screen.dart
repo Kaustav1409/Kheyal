@@ -151,10 +151,16 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
                     ref.read(authControllerProvider.notifier).logout(),
                 onRefresh: _handleRefresh,
                 onComplete: _handleComplete,
-                onOpenPlanner: () {
+                onOpenPlannerOverdue: () {
                   ref
                       .read(plannerTabProvider.notifier)
                       .select(PlannerTab.overdue);
+                  setState(() => _selectedIndex = 1);
+                },
+                onOpenPlannerUpcoming: () {
+                  ref
+                      .read(plannerTabProvider.notifier)
+                      .select(PlannerTab.upcoming);
                   setState(() => _selectedIndex = 1);
                 },
                 onOpenCapture: _openSmartCapture,
@@ -176,42 +182,45 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
           ),
         ),
       ),
-      floatingActionButton: _selectedIndex == 0
-          ? FloatingActionButton.extended(
-              key: const ValueKey('home_add_task_fab'),
-              tooltip: 'Add task',
-              onPressed: _openSmartCapture,
-              backgroundColor: KheyalColors.primary,
-              foregroundColor: KheyalColors.onPrimary,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add task'),
-            )
-          : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        backgroundColor: KheyalColors.surfaceLowest,
-        indicatorColor: KheyalColors.primaryFixed,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded, color: KheyalColors.primary),
-            label: 'Home',
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: KheyalColors.surfaceLowest.withValues(alpha: 0.96),
+          border: Border(
+            top: BorderSide(
+              color: KheyalColors.outlineVariant.withValues(alpha: 0.28),
+              width: 1,
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.event_note_outlined),
-            selectedIcon:
-                Icon(Icons.event_note_rounded, color: KheyalColors.primary),
-            label: 'Planner',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.tune_outlined),
-            selectedIcon: Icon(Icons.tune_rounded, color: KheyalColors.primary),
-            label: 'Settings',
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          height: 68,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          selectedIndex: _selectedIndex,
+          backgroundColor: Colors.transparent,
+          indicatorColor: KheyalColors.primaryFixed,
+          onDestinationSelected: (index) {
+            setState(() => _selectedIndex = index);
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded, color: KheyalColors.primary),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.event_note_outlined),
+              selectedIcon:
+                  Icon(Icons.event_note_rounded, color: KheyalColors.primary),
+              label: 'Planner',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.tune_outlined),
+              selectedIcon: Icon(Icons.tune_rounded, color: KheyalColors.primary),
+              label: 'Settings',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -224,7 +233,8 @@ class _HomeDashboardTab extends ConsumerWidget {
     required this.onLogout,
     required this.onRefresh,
     required this.onComplete,
-    required this.onOpenPlanner,
+    required this.onOpenPlannerOverdue,
+    required this.onOpenPlannerUpcoming,
     required this.onOpenCapture,
   });
 
@@ -233,7 +243,8 @@ class _HomeDashboardTab extends ConsumerWidget {
   final VoidCallback onLogout;
   final Future<void> Function() onRefresh;
   final ValueChanged<RankedDeadlineModel> onComplete;
-  final VoidCallback onOpenPlanner;
+  final VoidCallback onOpenPlannerOverdue;
+  final VoidCallback onOpenPlannerUpcoming;
   final VoidCallback onOpenCapture;
 
   static String _greetingForHour(int hour) {
@@ -262,21 +273,30 @@ class _HomeDashboardTab extends ConsumerWidget {
     final baseCompletedCount = completedList?.length ?? 0;
     final greeting = _greetingForHour(DateTime.now().hour);
 
-    return RefreshIndicator(
-      color: KheyalColors.primary,
-      onRefresh: onRefresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: KheyalSpacing.screenPadding.copyWith(bottom: 96),
-        children: [
-          // Top brand bar matching Stitch 06
-          Row(
+    return Column(
+      children: [
+        // Frosted top app bar matching Stitch 06
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: KheyalSpacing.screenMargin,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: KheyalColors.surfaceLowest.withValues(alpha: 0.84),
+            border: Border(
+              bottom: BorderSide(
+                color: KheyalColors.outlineVariant.withValues(alpha: 0.22),
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
             children: [
               ClipOval(
                 child: Image.asset(
                   'assets/images/kheyal_logo_circle.png',
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   fit: BoxFit.cover,
                 ),
               ),
@@ -290,49 +310,85 @@ class _HomeDashboardTab extends ConsumerWidget {
                   ),
                 ),
               ),
+              FilledButton.icon(
+                key: const ValueKey('home_add_task_fab'),
+                onPressed: onOpenCapture,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(48, 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: KheyalSpacing.md,
+                  ),
+                  backgroundColor: KheyalColors.primary,
+                  foregroundColor: KheyalColors.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      KheyalSpacing.radiusFull,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add'),
+              ),
+              const SizedBox(width: KheyalSpacing.sm),
               Container(
-                decoration: const BoxDecoration(
-                  color: KheyalColors.primary,
+                decoration: BoxDecoration(
+                  color: KheyalColors.surfaceLowest,
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: KheyalColors.outlineVariant.withValues(alpha: 0.45),
+                  ),
                 ),
                 child: IconButton(
                   tooltip: 'Log Out',
                   constraints: const BoxConstraints(
-                    minWidth: 44,
-                    minHeight: 44,
+                    minWidth: 40,
+                    minHeight: 40,
                   ),
                   onPressed: isLoggingOut ? null : onLogout,
                   icon: const Icon(
                     Icons.logout_rounded,
-                    size: 20,
-                    color: KheyalColors.onPrimary,
+                    size: 19,
+                    color: KheyalColors.primary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: KheyalSpacing.md + 4),
-          // Editorial DM Serif Display greeting matching Stitch 06 (first name only, no email)
-          Text(
-            firstName != null ? '$greeting, $firstName.' : '$greeting.',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.headlineMedium?.copyWith(
-              fontSize: 28,
-              height: 34 / 28,
-              color: KheyalColors.onSurface,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Ready to make today count?',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.bodySmall?.copyWith(
-              color: KheyalColors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: KheyalSpacing.lg),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: KheyalColors.primary,
+            onRefresh: onRefresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                KheyalSpacing.screenMargin,
+                KheyalSpacing.md + 2,
+                KheyalSpacing.screenMargin,
+                32,
+              ),
+              children: [
+                // Editorial DM Serif Display greeting matching Stitch 06 (first name only, no email)
+                Text(
+                  firstName != null ? '$greeting, $firstName.' : '$greeting.',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.headlineMedium?.copyWith(
+                    fontSize: 28,
+                    height: 34 / 28,
+                    color: KheyalColors.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Ready to make today count?',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: KheyalColors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.lg),
           rankedAsync.when(
             loading: () => const KheyalCard(
               padding: EdgeInsets.all(KheyalSpacing.xl),
@@ -388,7 +444,7 @@ class _HomeDashboardTab extends ConsumerWidget {
                     const SizedBox(height: KheyalSpacing.md),
                     OverdueAlertBanner(
                       overdueCount: data.overdueCount,
-                      onTap: onOpenPlanner,
+                      onTap: onOpenPlannerOverdue,
                     ),
                   ],
                   const SizedBox(height: KheyalSpacing.lg),
@@ -409,28 +465,27 @@ class _HomeDashboardTab extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              'Up Next',
+                              'Upcoming Tasks',
                               style: textTheme.titleLarge?.copyWith(
                                 color: KheyalColors.onSurface,
                               ),
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: KheyalSpacing.sm,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: KheyalColors.surfaceLow,
-                              borderRadius: BorderRadius.circular(
-                                KheyalSpacing.radiusSm,
+                          TextButton(
+                            key: const ValueKey('home_view_all_button'),
+                            onPressed: onOpenPlannerUpcoming,
+                            style: TextButton.styleFrom(
+                              foregroundColor: KheyalColors.primary,
+                              minimumSize: const Size(48, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: KheyalSpacing.sm,
                               ),
                             ),
                             child: Text(
-                              '${ranked.length - 1}',
-                              style: textTheme.labelSmall?.copyWith(
+                              'View All',
+                              style: textTheme.labelLarge?.copyWith(
                                 color: KheyalColors.primary,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -450,8 +505,11 @@ class _HomeDashboardTab extends ConsumerWidget {
               );
             },
           ),
-        ],
-      ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

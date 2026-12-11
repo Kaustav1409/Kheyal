@@ -10,7 +10,42 @@ import '../../features/dashboard/presentation/home_shell_screen.dart';
 import '../../features/deadlines/presentation/smart_capture_screen.dart';
 import 'route_paths.dart';
 
-/// Bridges routing-relevant Riverpod [authControllerProvider] changes into GoRouter.
+/// Minimum duration [SplashScreen] remains visible once mounted on screen.
+///
+/// Defaults to 3,000 ms so the orbital splash animation plays cleanly before
+/// transitioning. Overridable in non-splash widget tests for fast setup.
+final splashMinDurationProvider = Provider<Duration>(
+  (ref) => const Duration(milliseconds: 3000),
+);
+
+/// Tracks whether [SplashScreen]'s minimum display timer has elapsed.
+///
+/// Started by [SplashScreen] when its first frame is visible (never during
+/// background process initialization).
+class SplashMinDurationNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markElapsed() {
+    if (!state) {
+      state = true;
+    }
+  }
+
+  void reset() {
+    if (state) {
+      state = false;
+    }
+  }
+}
+
+final splashMinDurationElapsedProvider =
+    NotifierProvider<SplashMinDurationNotifier, bool>(
+  SplashMinDurationNotifier.new,
+);
+
+/// Bridges routing-relevant Riverpod [authControllerProvider] and splash-gate
+/// changes into GoRouter.
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen<AuthState>(
@@ -22,6 +57,14 @@ class _RouterRefreshNotifier extends ChangeNotifier {
         }
       },
     );
+    ref.listen<bool>(
+      splashMinDurationElapsedProvider,
+      (previous, next) {
+        if (previous != next) {
+          notifyListeners();
+        }
+      },
+    );
   }
 }
 
@@ -29,6 +72,7 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 String? resolveAuthRedirect({
   required AuthState authState,
   required String currentLocation,
+  bool splashMinDurationElapsed = true,
 }) {
   final isSplash = currentLocation == RoutePaths.splash;
   final isOnboarding = currentLocation == RoutePaths.onboarding;
@@ -38,6 +82,10 @@ String? resolveAuthRedirect({
   if (authState.status == AuthStatus.initial ||
       authState.status == AuthStatus.bootstrapError) {
     return isSplash ? null : RoutePaths.splash;
+  }
+
+  if (isSplash && !splashMinDurationElapsed) {
+    return null;
   }
 
   if (authState.status == AuthStatus.authenticated) {
@@ -66,9 +114,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
+      final splashElapsed = ref.read(splashMinDurationElapsedProvider);
       return resolveAuthRedirect(
         authState: authState,
         currentLocation: state.matchedLocation,
+        splashMinDurationElapsed: splashElapsed,
       );
     },
     routes: [

@@ -705,6 +705,7 @@ class _ParsePreviewCardState extends State<ParsePreviewCard> {
               final confirmBtn = KheyalButton(
                 key: const ValueKey('confirm_save_button'),
                 label: 'Confirm & Save',
+                backgroundColor: KheyalColors.primary,
                 isLoading: widget.isSaving,
                 onPressed: widget.isSaving ? null : _handleConfirm,
               );

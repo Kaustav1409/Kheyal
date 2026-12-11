@@ -237,6 +237,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider
@@ -256,6 +257,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider
@@ -286,6 +288,7 @@ void main() {
       final repo = _RouterFakeAuthRepository();
       final container = ProviderContainer(
         overrides: [
+          splashMinDurationProvider.overrideWithValue(Duration.zero),
           tokenStorageProvider.overrideWithValue(storage),
           authRepositoryProvider.overrideWithValue(repo),
           deadlineRepositoryProvider
@@ -330,6 +333,7 @@ void main() {
       final repo = _RouterFakeAuthRepository();
       final container = ProviderContainer(
         overrides: [
+          splashMinDurationProvider.overrideWithValue(Duration.zero),
           tokenStorageProvider.overrideWithValue(storage),
           authRepositoryProvider.overrideWithValue(repo),
           deadlineRepositoryProvider
@@ -375,6 +379,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider
@@ -437,6 +442,173 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+
+  group('Minimum 3-Second Animated Splash Gate', () {
+    test('resolveAuthRedirect holds on /splash until splashMinDurationElapsed is true', () {
+      final authed = AuthState(
+        status: AuthStatus.authenticated,
+        onboardingCompleted: true,
+        user: UserModel(
+          id: 'u-splash',
+          email: 'student@college.edu',
+          timezone: 'Asia/Kolkata',
+          createdAt: DateTime.utc(2026, 12, 9),
+        ),
+      );
+      const unauthReturning = AuthState(
+        status: AuthStatus.unauthenticated,
+        onboardingCompleted: true,
+      );
+
+      expect(
+        resolveAuthRedirect(
+          authState: authed,
+          currentLocation: RoutePaths.splash,
+          splashMinDurationElapsed: false,
+        ),
+        isNull,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: unauthReturning,
+          currentLocation: RoutePaths.splash,
+          splashMinDurationElapsed: false,
+        ),
+        isNull,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: authed,
+          currentLocation: RoutePaths.splash,
+          splashMinDurationElapsed: true,
+        ),
+        RoutePaths.home,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: unauthReturning,
+          currentLocation: RoutePaths.splash,
+          splashMinDurationElapsed: true,
+        ),
+        RoutePaths.login,
+      );
+    });
+
+    testWidgets('holds animated splash for 3 seconds when authenticated, keeps orbit animating, and transitions to Home once', (tester) async {
+      final storage = _RouterFakeTokenStorage(token: 'valid_token', onboarding: true);
+      final repo = _RouterFakeAuthRepository();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(repo),
+            deadlineRepositoryProvider
+                .overrideWithValue(_RouterEmptyDeadlineRepository()),
+          ],
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+
+      // First frame mounts SplashScreen and starts the 3,000 ms timer.
+      await tester.pump();
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(repo.getMeCalls, 1);
+
+      // Advance 500 ms: bootstrap has already finished, but splash must remain
+      // visible and orbital pills must be actively animating.
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsNothing);
+      final academyPosAt500ms = tester.getCenter(find.text('Academy'));
+
+      // Advance another 2,400 ms (total 2,900 ms < 3,000 ms): still on Splash
+      // and the orbiting pill moved without resetting.
+      await tester.pump(const Duration(milliseconds: 2400));
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsNothing);
+      final academyPosAt2900ms = tester.getCenter(find.text('Academy'));
+      expect(
+        (academyPosAt2900ms - academyPosAt500ms).distance,
+        greaterThan(1.0),
+      );
+
+      // Cross 3,000 ms boundary -> immediate transition to HomeShellScreen.
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeShellScreen), findsOneWidget);
+      expect(find.byType(SplashScreen), findsNothing);
+      expect(repo.getMeCalls, 1);
+    });
+
+    testWidgets('holds animated splash for 3 seconds when unauthenticated and transitions to Login', (tester) async {
+      final storage = _RouterFakeTokenStorage(token: null, onboarding: true);
+      final repo = _RouterFakeAuthRepository();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(repo),
+            deadlineRepositoryProvider
+                .overrideWithValue(_RouterEmptyDeadlineRepository()),
+          ],
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2900));
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.byType(LoginScreen), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(SplashScreen), findsNothing);
+    });
+
+    testWidgets('remains on animated splash beyond 3 seconds when bootstrap is still pending, then transitions immediately upon completion', (tester) async {
+      final meCompleter = Completer<UserModel>();
+      final storage = _RouterFakeTokenStorage(token: 'valid_token', onboarding: true);
+      final repo = _RouterFakeAuthRepository(meCompleter: meCompleter);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStorageProvider.overrideWithValue(storage),
+            authRepositoryProvider.overrideWithValue(repo),
+            deadlineRepositoryProvider
+                .overrideWithValue(_RouterEmptyDeadlineRepository()),
+          ],
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+
+      await tester.pump();
+      // Advance 3,500 ms (> 3s) while getMe() is still pending.
+      await tester.pump(const Duration(milliseconds: 3500));
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.byType(HomeShellScreen), findsNothing);
+
+      // Complete bootstrap after 3s -> transitions immediately without extra wait.
+      meCompleter.complete(
+        UserModel(
+          id: 'u-slow',
+          email: 'student@college.edu',
+          timezone: 'Asia/Kolkata',
+          createdAt: DateTime.utc(2026, 12, 9),
+        ),
+      );
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HomeShellScreen), findsOneWidget);
+      expect(repo.getMeCalls, 1);
     });
   });
 }

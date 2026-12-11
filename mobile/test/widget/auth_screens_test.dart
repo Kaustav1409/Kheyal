@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kheyal_mobile/app.dart';
 import 'package:kheyal_mobile/core/network/api_exception.dart';
+import 'package:kheyal_mobile/core/router/app_router.dart';
 import 'package:kheyal_mobile/core/storage/secure_token_storage.dart';
 import 'package:kheyal_mobile/features/auth/data/auth_repository.dart';
 import 'package:kheyal_mobile/features/auth/data/user_model.dart';
@@ -192,6 +193,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
           ],
@@ -220,6 +222,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
           ],
@@ -230,7 +233,7 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
 
       // 1. Client validation on empty form.
-      await tester.tap(find.text('Log In'));
+      await tester.tap(find.text('Log in'));
       await tester.pump();
       expect(find.text('Email is required.'), findsOneWidget);
       expect(find.text('Password is required.'), findsOneWidget);
@@ -253,7 +256,7 @@ void main() {
         find.byType(TextFormField).at(1),
         'Password123!',
       );
-      await tester.tap(find.text('Log In'));
+      await tester.tap(find.text('Log in'));
       await tester.pump();
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -274,7 +277,7 @@ void main() {
         message: 'Too many login attempts. Please try again later.',
         statusCode: 429,
       );
-      await tester.tap(find.text('Log In'));
+      await tester.tap(find.text('Log in'));
       await tester.pumpAndSettle();
       expect(
         find.text('Too many login attempts. Please try again later.'),
@@ -290,6 +293,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
@@ -300,8 +304,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Navigate from Login -> Sign Up.
-      await tester.ensureVisible(find.text('Create an account'));
-      await tester.tap(find.text('Create an account'));
+      await tester.ensureVisible(find.text('Create an account.'));
+      await tester.tap(find.text('Create an account.'));
       await tester.pumpAndSettle();
       expect(find.byType(SignupScreen), findsOneWidget);
 
@@ -313,8 +317,8 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(1), 'new@college.edu');
       await tester.enterText(find.byType(TextFormField).at(2), 'short');
       await tester.enterText(find.byType(TextFormField).at(3), 'mismatch');
-      await tester.ensureVisible(find.text('Create Account'));
-      await tester.tap(find.text('Create Account'));
+      await tester.ensureVisible(find.text('Create account'));
+      await tester.tap(find.text('Create account'));
       await tester.pump();
 
       expect(find.text('Full name is required.'), findsOneWidget);
@@ -325,8 +329,8 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(0), 'Kaustav Ghosh');
       await tester.enterText(find.byType(TextFormField).at(2), 'StrongPass123!');
       await tester.enterText(find.byType(TextFormField).at(3), 'StrongPass123!');
-      await tester.ensureVisible(find.text('Create Account'));
-      await tester.tap(find.text('Create Account'));
+      await tester.ensureVisible(find.text('Create account'));
+      await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
       expect(find.byType(HomeShellScreen), findsOneWidget);
@@ -342,6 +346,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
@@ -388,6 +393,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
           ],
@@ -399,8 +405,8 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.ensureVisible(find.text('Create an account'));
-      await tester.tap(find.text('Create an account'));
+      await tester.ensureVisible(find.text('Create an account.'));
+      await tester.tap(find.text('Create an account.'));
       await tester.pumpAndSettle();
 
       expect(find.byType(SignupScreen), findsOneWidget);
@@ -415,6 +421,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
           ],
@@ -432,6 +439,7 @@ void main() {
         ProviderScope(
           key: UniqueKey(),
           overrides: [
+            splashMinDurationProvider.overrideWithValue(Duration.zero),
             tokenStorageProvider.overrideWithValue(authedStorage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
