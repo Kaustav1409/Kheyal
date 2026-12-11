@@ -21,6 +21,20 @@ class UserModel {
     return trimmed.split(RegExp(r'\s+')).first;
   }
 
+  UserModel copyWith({
+    String? displayName,
+    bool clearDisplayName = false,
+    String? timezone,
+  }) {
+    return UserModel(
+      id: id,
+      email: email,
+      displayName: clearDisplayName ? null : (displayName ?? this.displayName),
+      timezone: timezone ?? this.timezone,
+      createdAt: createdAt,
+    );
+  }
+
   factory UserModel.fromJson(Object? raw) {
     if (raw is! Map<String, dynamic>) {
       throw const FormatException('Invalid user profile payload.');

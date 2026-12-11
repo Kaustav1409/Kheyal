@@ -16,6 +16,46 @@ import 'package:kheyal_mobile/features/dashboard/presentation/home_shell_screen.
 import 'package:kheyal_mobile/features/deadlines/data/deadline_model.dart';
 import 'package:kheyal_mobile/features/deadlines/data/deadline_repository.dart';
 import 'package:kheyal_mobile/features/deadlines/providers/deadlines_providers.dart';
+import 'package:kheyal_mobile/features/preferences/data/preferences_repository.dart';
+import 'package:kheyal_mobile/features/preferences/data/user_preferences_model.dart';
+import 'package:kheyal_mobile/features/preferences/providers/preferences_providers.dart';
+
+class _FakeSettingsPreferencesRepository implements PreferencesRepository {
+  UserPreferencesModel _prefs = const UserPreferencesModel(
+    displayName: 'Kaustav Ghosh',
+    email: 'student@college.edu',
+    timezone: 'Asia/Kolkata',
+    startByBufferHours: 2.0,
+    quietHoursStart: '23:00',
+    quietHoursEnd: '07:00',
+    onboardingCompleted: true,
+  );
+
+  @override
+  Future<UserPreferencesModel> getPreferences() async => _prefs;
+
+  @override
+  Future<UserPreferencesModel> updatePreferences({
+    String? displayName,
+    bool clearDisplayName = false,
+    String? timezone,
+    double? startByBufferHours,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool? onboardingCompleted,
+  }) async {
+    _prefs = UserPreferencesModel(
+      displayName: clearDisplayName ? null : (displayName ?? _prefs.displayName),
+      email: _prefs.email,
+      timezone: timezone ?? _prefs.timezone,
+      startByBufferHours: startByBufferHours ?? _prefs.startByBufferHours,
+      quietHoursStart: quietHoursStart ?? _prefs.quietHoursStart,
+      quietHoursEnd: quietHoursEnd ?? _prefs.quietHoursEnd,
+      onboardingCompleted: onboardingCompleted ?? _prefs.onboardingCompleted,
+    );
+    return _prefs;
+  }
+}
 
 class _EmptyDeadlineRepository implements DeadlineRepository {
   @override
@@ -297,6 +337,8 @@ void main() {
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
+            preferencesRepositoryProvider
+                .overrideWithValue(_FakeSettingsPreferencesRepository()),
           ],
           child: const KheyalApp(useGoogleFonts: false),
         ),
@@ -350,6 +392,8 @@ void main() {
             tokenStorageProvider.overrideWithValue(storage),
             authRepositoryProvider.overrideWithValue(repo),
             deadlineRepositoryProvider.overrideWithValue(_EmptyDeadlineRepository()),
+            preferencesRepositoryProvider
+                .overrideWithValue(_FakeSettingsPreferencesRepository()),
           ],
           child: const KheyalApp(useGoogleFonts: false),
         ),
@@ -369,15 +413,21 @@ void main() {
       expect(find.text('Overdue'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
 
-      // Switch to Settings tab -> explicitly marked upcoming M3.
+      // Switch to Settings tab -> renders live M3.2 Profile & Settings.
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Profile & Settings'), findsOneWidget);
-      expect(find.text('Upcoming — Milestone M3'), findsOneWidget);
+      expect(find.text('PLANNING PREFERENCES'), findsOneWidget);
+      expect(find.text('Not configured'), findsOneWidget);
 
       // Tap Log Out -> revokes session and returns to LoginScreen.
-      await tester.ensureVisible(find.text('Log Out').last);
-      await tester.tap(find.text('Log Out').last);
+      final logoutButton = find.byKey(const ValueKey('settings_logout_button'));
+      await tester.scrollUntilVisible(
+        logoutButton,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(logoutButton);
       await tester.pumpAndSettle();
 
       expect(repo.logoutCalled, isTrue);

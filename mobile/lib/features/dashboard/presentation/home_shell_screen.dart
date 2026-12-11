@@ -13,6 +13,7 @@ import '../../auth/providers/auth_controller.dart';
 import '../../deadlines/data/deadline_model.dart';
 import '../../deadlines/presentation/study_planner_screen.dart';
 import '../../deadlines/providers/deadlines_providers.dart';
+import '../../preferences/presentation/profile_settings_screen.dart';
 import 'widgets/daily_progress_header.dart';
 import 'widgets/deadline_list_tile.dart';
 import 'widgets/hero_task_card.dart';
@@ -171,9 +172,7 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
                     _handleCompleteById(deadline.id, deadline.title),
                 onRestoreDeadline: _handleRestoreFromPlanner,
               ),
-              _UpcomingSettingsTab(
-                email: user?.email ?? 'Signed-in student',
-                timezone: user?.timezone ?? 'Asia/Kolkata',
+              ProfileSettingsScreen(
                 isLoggingOut: isLoggingOut,
                 onLogout: () =>
                     ref.read(authControllerProvider.notifier).logout(),
@@ -571,107 +570,6 @@ class _EmptyDashboardCard extends StatelessWidget {
             onPressed: onAddTask,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _UpcomingSettingsTab extends StatelessWidget {
-  const _UpcomingSettingsTab({
-    required this.email,
-    required this.timezone,
-    required this.isLoggingOut,
-    required this.onLogout,
-  });
-
-  final String email;
-  final String timezone;
-  final bool isLoggingOut;
-  final VoidCallback onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return SingleChildScrollView(
-      padding: KheyalSpacing.screenPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: KheyalSpacing.md),
-          KheyalCard(
-            padding: const EdgeInsets.all(KheyalSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _MilestonePill(label: 'Upcoming — Milestone M3'),
-                const SizedBox(height: KheyalSpacing.md),
-                Text(
-                  'Profile & Settings',
-                  style: textTheme.headlineMedium?.copyWith(
-                    color: KheyalColors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: KheyalSpacing.sm),
-                Text(
-                  'Display name, push notification toggles, quiet hours (hold until 07:00), and start-by buffer preferences will be implemented in Milestone M3.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: KheyalColors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: KheyalSpacing.md),
-                Text(
-                  'Account: $email',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: KheyalColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: KheyalSpacing.xs),
-                Text(
-                  'Timezone: $timezone',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: KheyalColors.secondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: KheyalSpacing.lg),
-          KheyalButton(
-            label: 'Log Out',
-            variant: KheyalButtonVariant.secondary,
-            isLoading: isLoggingOut,
-            onPressed: onLogout,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MilestonePill extends StatelessWidget {
-  const _MilestonePill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: KheyalSpacing.sm + 2,
-        vertical: KheyalSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: KheyalColors.primaryFixed,
-        borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: KheyalColors.primary,
-              fontWeight: FontWeight.w700,
-            ),
       ),
     );
   }

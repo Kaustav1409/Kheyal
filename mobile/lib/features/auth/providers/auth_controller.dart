@@ -310,6 +310,21 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  void syncUserProfile({
+    String? displayName,
+    bool clearDisplayName = false,
+    String? timezone,
+  }) {
+    final current = state.user;
+    if (!state.isAuthenticated || current == null) return;
+    final updated = current.copyWith(
+      displayName: displayName,
+      clearDisplayName: clearDisplayName,
+      timezone: timezone,
+    );
+    state = state.copyWith(user: updated);
+  }
+
   void clearError() {
     if (state.errorMessage == null && state.fieldErrors.isEmpty) {
       return;
