@@ -390,12 +390,13 @@ class _StudyPlannerScreenState extends ConsumerState<StudyPlannerScreen> {
               ],
             ),
           ),
-          for (final item in entry.value) ...[
+          for (var i = 0; i < entry.value.length; i++) ...[
             _PlannerDeadlineTile(
-              deadline: item,
+              deadline: entry.value[i],
               isCompletedTab: false,
-              onTap: () => _openEditSheet(item),
-              onToggleStatus: () => widget.onCompleteDeadline(item),
+              isHighlighted: entry.key == grouped.keys.first && i == 0,
+              onTap: () => _openEditSheet(entry.value[i]),
+              onToggleStatus: () => widget.onCompleteDeadline(entry.value[i]),
             ),
             const SizedBox(height: KheyalSpacing.sm + 2),
           ],
@@ -455,12 +456,14 @@ class _PlannerDeadlineTile extends StatelessWidget {
   const _PlannerDeadlineTile({
     required this.deadline,
     required this.isCompletedTab,
+    this.isHighlighted = false,
     required this.onTap,
     required this.onToggleStatus,
   });
 
   final DeadlineModel deadline;
   final bool isCompletedTab;
+  final bool isHighlighted;
   final VoidCallback onTap;
   final VoidCallback onToggleStatus;
 
@@ -479,6 +482,9 @@ class _PlannerDeadlineTile extends StatelessWidget {
 
     return KheyalCard(
       padding: EdgeInsets.zero,
+      color: isHighlighted
+          ? KheyalColors.primaryFixed.withValues(alpha: 0.65)
+          : null,
       child: InkWell(
         key: ValueKey('planner_tile_${deadline.id}'),
         onTap: onTap,
@@ -584,13 +590,26 @@ class _PlannerDeadlineTile extends StatelessWidget {
                   minHeight: 48,
                 ),
                 onPressed: onToggleStatus,
-                icon: Icon(
-                  isCompletedTab
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  color: isCompletedTab
-                      ? KheyalColors.primary
-                      : KheyalColors.onSurfaceVariant,
+                icon: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isCompletedTab
+                        ? KheyalColors.primaryFixed
+                        : (isHighlighted
+                            ? KheyalColors.surfaceLowest
+                            : KheyalColors.surfaceLow),
+                  ),
+                  child: Icon(
+                    isCompletedTab
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20,
+                    color: isCompletedTab
+                        ? KheyalColors.primary
+                        : KheyalColors.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],

@@ -64,6 +64,36 @@ void main() {
       expect(result.expiresAt, DateTime.utc(2026, 12, 16, 10, 0, 0));
     });
 
+    test('extracts firstName from multi-part displayName cleanly', () {
+      final twoPart = UserModel.fromJson({
+        'id': 'u-name-1',
+        'email': 'kaustav@college.edu',
+        'displayName': '  Kaustav   Ghosh  ',
+        'timezone': 'Asia/Kolkata',
+        'createdAt': '2026-12-11T10:00:00.000Z',
+      });
+      expect(twoPart.displayName, 'Kaustav   Ghosh');
+      expect(twoPart.firstName, 'Kaustav');
+
+      final singlePart = UserModel.fromJson({
+        'id': 'u-name-2',
+        'email': 'alex@college.edu',
+        'displayName': 'Alex',
+        'timezone': 'Asia/Kolkata',
+        'createdAt': '2026-12-11T10:00:00.000Z',
+      });
+      expect(singlePart.firstName, 'Alex');
+
+      final missing = UserModel.fromJson({
+        'id': 'u-name-3',
+        'email': 'legacy@college.edu',
+        'timezone': 'Asia/Kolkata',
+        'createdAt': '2026-12-11T10:00:00.000Z',
+      });
+      expect(missing.displayName, isNull);
+      expect(missing.firstName, isNull);
+    });
+
     test('throws FormatException when sessionToken is missing', () {
       expect(
         () => AuthSessionResult.fromJson({

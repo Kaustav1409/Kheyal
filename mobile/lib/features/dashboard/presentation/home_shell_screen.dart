@@ -145,7 +145,7 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
             index: _selectedIndex,
             children: [
               _HomeDashboardTab(
-                email: user?.email ?? 'Signed-in student',
+                firstName: user?.firstName,
                 isLoggingOut: isLoggingOut,
                 onLogout: () =>
                     ref.read(authControllerProvider.notifier).logout(),
@@ -219,7 +219,7 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
 
 class _HomeDashboardTab extends ConsumerWidget {
   const _HomeDashboardTab({
-    required this.email,
+    required this.firstName,
     required this.isLoggingOut,
     required this.onLogout,
     required this.onRefresh,
@@ -228,7 +228,7 @@ class _HomeDashboardTab extends ConsumerWidget {
     required this.onOpenCapture,
   });
 
-  final String email;
+  final String? firstName;
   final bool isLoggingOut;
   final VoidCallback onLogout;
   final Future<void> Function() onRefresh;
@@ -237,9 +237,10 @@ class _HomeDashboardTab extends ConsumerWidget {
   final VoidCallback onOpenCapture;
 
   static String _greetingForHour(int hour) {
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
+    if (hour >= 5 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 17) return 'Good afternoon';
+    if (hour >= 17 && hour < 21) return 'Good evening';
+    return 'Good night';
   }
 
   static String _errorMessageFrom(Object error) {
@@ -268,49 +269,68 @@ class _HomeDashboardTab extends ConsumerWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: KheyalSpacing.screenPadding.copyWith(bottom: 96),
         children: [
+          // Top brand bar matching Stitch 06
           Row(
             children: [
               ClipOval(
                 child: Image.asset(
                   'assets/images/kheyal_logo_circle.png',
-                  width: 40,
-                  height: 40,
+                  width: 36,
+                  height: 36,
                   fit: BoxFit.cover,
                 ),
               ),
-              const SizedBox(width: KheyalSpacing.sm + 4),
+              const SizedBox(width: KheyalSpacing.sm + 2),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      greeting,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleLarge?.copyWith(
-                        color: KheyalColors.primary,
-                      ),
-                    ),
-                    Text(
-                      email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: KheyalColors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  'Home',
+                  style: textTheme.titleLarge?.copyWith(
+                    color: KheyalColors.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              IconButton(
-                tooltip: 'Log Out',
-                onPressed: isLoggingOut ? null : onLogout,
-                icon: const Icon(
-                  Icons.logout_rounded,
+              Container(
+                decoration: const BoxDecoration(
                   color: KheyalColors.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  tooltip: 'Log Out',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  onPressed: isLoggingOut ? null : onLogout,
+                  icon: const Icon(
+                    Icons.logout_rounded,
+                    size: 20,
+                    color: KheyalColors.onPrimary,
+                  ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: KheyalSpacing.md + 4),
+          // Editorial DM Serif Display greeting matching Stitch 06 (first name only, no email)
+          Text(
+            firstName != null ? '$greeting, $firstName.' : '$greeting.',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.headlineMedium?.copyWith(
+              fontSize: 28,
+              height: 34 / 28,
+              color: KheyalColors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Ready to make today count?',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(
+              color: KheyalColors.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: KheyalSpacing.lg),
           rankedAsync.when(

@@ -32,8 +32,12 @@ async function createSessionForUser(userId) {
   return { token, session, expiresAt };
 }
 
-async function signup({ email, password, timezone = 'Asia/Kolkata' }) {
+async function signup({ email, displayName = null, password, timezone = 'Asia/Kolkata' }) {
   const normalizedEmail = email.toLowerCase().trim();
+  const normalizedName =
+    typeof displayName === 'string' && displayName.trim().length > 0
+      ? displayName.trim()
+      : null;
   const existingUser = await userRepository.findByEmail(normalizedEmail);
   if (existingUser) {
     const error = new Error('An account with this email already exists.');
@@ -44,6 +48,7 @@ async function signup({ email, password, timezone = 'Asia/Kolkata' }) {
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
   const user = await userRepository.create({
     email: normalizedEmail,
+    displayName: normalizedName,
     passwordHash,
     timezone,
   });
@@ -54,6 +59,7 @@ async function signup({ email, password, timezone = 'Asia/Kolkata' }) {
     user: {
       id: user.id,
       email: user.email,
+      displayName: user.display_name || null,
       timezone: user.timezone,
       createdAt: user.created_at,
     },
@@ -84,6 +90,7 @@ async function login({ email, password }) {
     user: {
       id: user.id,
       email: user.email,
+      displayName: user.display_name || null,
       timezone: user.timezone,
       createdAt: user.created_at,
     },
@@ -141,6 +148,7 @@ async function googleAuth(idToken) {
     user: {
       id: user.id,
       email: user.email,
+      displayName: user.display_name || null,
       timezone: user.timezone,
       createdAt: user.created_at,
     },
@@ -178,6 +186,7 @@ async function authenticateSession(rawToken) {
     user: {
       id: activeSession.user_id,
       email: activeSession.email,
+      displayName: activeSession.display_name || null,
       timezone: activeSession.timezone,
       createdAt: activeSession.user_created_at,
     },

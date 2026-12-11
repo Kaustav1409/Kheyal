@@ -4,16 +4,15 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/kheyal_colors.dart';
 import '../../../core/theme/kheyal_spacing.dart';
-import '../../../core/widgets/kheyal_ambient_background.dart';
 import '../../../core/widgets/kheyal_button.dart';
-import '../../../core/widgets/kheyal_card.dart';
 import '../providers/auth_controller.dart';
 
 /// Stitch `02. Personalised Onboarding (Refined)` (`06fa88d8c8c8429892a1624cd24e693c`).
 ///
-/// Introduces Kheyal's core productivity loop and persists local onboarding
-/// completion in [SecureTokenStorage] (M1). Preference syncing to PostgreSQL
-/// is deferred to Milestone M3 (`PATCH /me/preferences`).
+/// Faithfully implements the Stitch top step bar (`Step 1 of 3` + `Skip` +
+/// thin progress bar), `Let's make Kheyal yours.` DM Serif Display heading,
+/// 3 selectable role cards (`Student`, `Working Professional`, `Independent
+/// Learner`), helper caption, and full-width `Continue →` CTA.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -22,14 +21,28 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  static const List<String> _focusOptions = [
-    'Assignments',
-    'Exams & Quizzes',
-    'Lab Submissions',
-    'Project Milestones',
+  static const List<_RoleOption> _roles = [
+    _RoleOption(
+      id: 'student',
+      title: 'Student',
+      description: 'Learn, organise your studies and prepare for exams.',
+      icon: Icons.school_outlined,
+    ),
+    _RoleOption(
+      id: 'professional',
+      title: 'Working Professional',
+      description: 'Build skills, manage knowledge and grow your career.',
+      icon: Icons.work_outline_rounded,
+    ),
+    _RoleOption(
+      id: 'independent',
+      title: 'Independent Learner',
+      description: 'Explore topics and develop new skills at your own pace.',
+      icon: Icons.menu_book_outlined,
+    ),
   ];
 
-  final Set<String> _selectedFocus = {'Assignments', 'Exams & Quizzes'};
+  String _selectedRoleId = 'student';
 
   Future<void> _continueTo(String routePath) async {
     await ref.read(authControllerProvider.notifier).completeOnboarding();
@@ -42,215 +55,249 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      body: KheyalAmbientBackground(
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                padding: KheyalSpacing.screenPadding,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - (KheyalSpacing.md * 2),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      backgroundColor: KheyalColors.surface,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: KheyalSpacing.screenMargin,
+                vertical: KheyalSpacing.md,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - (KheyalSpacing.md * 2),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top bar: Step 1 of 3 + Skip
+                        SizedBox(
+                          height: 44,
+                          child: Stack(
+                            alignment: Alignment.center,
                             children: [
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    ClipOval(
-                                      child: Image.asset(
-                                        'assets/images/kheyal_logo_circle.png',
-                                        width: 40,
-                                        height: 40,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
-                                    const SizedBox(width: KheyalSpacing.sm + 2),
-                                    Flexible(
-                                      child: Text(
-                                        'Kheyal',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style:
-                                            textTheme.headlineSmall?.copyWith(
-                                          color: KheyalColors.primary,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                              Center(
+                                child: Text(
+                                  'Step 1 of 3',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: KheyalColors.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
-                              TextButton(
-                                onPressed: () => _continueTo(RoutePaths.login),
-                                child: const Text('Log In'),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () =>
+                                      _continueTo(RoutePaths.login),
+                                  style: TextButton.styleFrom(
+                                    foregroundColor:
+                                        KheyalColors.primaryContainer,
+                                    minimumSize: const Size(48, 44),
+                                  ),
+                                  child: const Text('Skip'),
+                                ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: KheyalSpacing.lg),
-                          Text(
-                            'Stay ahead of every deadline.',
-                            style: textTheme.headlineLarge?.copyWith(
-                              color: KheyalColors.onSurface,
+                        ),
+                        const SizedBox(height: KheyalSpacing.xs),
+                        // Thin progress bar (1/3)
+                        ClipRRect(
+                          borderRadius:
+                              BorderRadius.circular(KheyalSpacing.radiusFull),
+                          child: const LinearProgressIndicator(
+                            value: 1 / 3,
+                            minHeight: 4,
+                            backgroundColor: KheyalColors.surfaceDefault,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              KheyalColors.primaryContainer,
                             ),
                           ),
-                          const SizedBox(height: KheyalSpacing.sm),
+                        ),
+                        const SizedBox(height: KheyalSpacing.lg + 4),
+                        Text(
+                          'Let’s make Kheyal yours.',
+                          style: textTheme.headlineMedium?.copyWith(
+                            fontSize: 28,
+                            height: 34 / 28,
+                            color: KheyalColors.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: KheyalSpacing.xs + 2),
+                        Text(
+                          'Tell us a little about yourself.',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: KheyalColors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: KheyalSpacing.lg),
+                        for (final role in _roles) ...[
+                          _RoleCard(
+                            role: role,
+                            selected: _selectedRoleId == role.id,
+                            onTap: () =>
+                                setState(() => _selectedRoleId = role.id),
+                          ),
+                          const SizedBox(height: KheyalSpacing.sm + 6),
+                        ],
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: KheyalSpacing.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Text(
-                            'Capture tasks in one line, know what to do next, and get calm reminders before things get urgent.',
-                            style: textTheme.bodyMedium?.copyWith(
+                            'You can always change this later in settings.',
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodySmall?.copyWith(
                               color: KheyalColors.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: KheyalSpacing.lg),
-                          const _FeatureHighlightCard(
-                            icon: Icons.bolt_rounded,
-                            title: 'One-Line Smart Capture',
-                            description:
-                                'Type a deadline naturally and confirm parsed details in seconds.',
-                          ),
                           const SizedBox(height: KheyalSpacing.sm + 4),
-                          const _FeatureHighlightCard(
-                            icon: Icons.auto_awesome_mosaic_rounded,
-                            title: 'Clear "Do This Next" Ranking',
-                            description:
-                                'Prioritizes tasks by real slack time and suggests when to start.',
-                          ),
-                          const SizedBox(height: KheyalSpacing.lg),
-                          Text(
-                            'What are you tracking this semester?',
-                            style: textTheme.titleMedium?.copyWith(
-                              color: KheyalColors.onSurface,
+                          KheyalButton(
+                            label: 'Continue',
+                            trailing: const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 18,
                             ),
-                          ),
-                          const SizedBox(height: KheyalSpacing.sm + 2),
-                          Wrap(
-                            spacing: KheyalSpacing.sm,
-                            runSpacing: KheyalSpacing.sm,
-                            children: _focusOptions.map((option) {
-                              final selected = _selectedFocus.contains(option);
-                              return FilterChip(
-                                label: Text(option),
-                                selected: selected,
-                                selectedColor: KheyalColors.primaryFixed,
-                                checkmarkColor: KheyalColors.primary,
-                                backgroundColor: KheyalColors.surfaceLowest,
-                                side: BorderSide(
-                                  color: selected
-                                      ? KheyalColors.primaryContainer
-                                      : KheyalColors.outlineVariant,
-                                ),
-                                labelStyle: textTheme.labelMedium?.copyWith(
-                                  color: selected
-                                      ? KheyalColors.primary
-                                      : KheyalColors.onSurfaceVariant,
-                                ),
-                                onSelected: (value) {
-                                  setState(() {
-                                    if (value) {
-                                      _selectedFocus.add(option);
-                                    } else {
-                                      _selectedFocus.remove(option);
-                                    }
-                                  });
-                                },
-                              );
-                            }).toList(),
+                            onPressed: () => _continueTo(RoutePaths.signup),
                           ),
                         ],
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: KheyalSpacing.xl),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            KheyalButton(
-                              label: 'Get Started',
-                              onPressed: () => _continueTo(RoutePaths.signup),
-                            ),
-                            const SizedBox(height: KheyalSpacing.sm + 2),
-                            KheyalButton(
-                              label: 'I Already Have an Account',
-                              variant: KheyalButtonVariant.secondary,
-                              onPressed: () => _continueTo(RoutePaths.login),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-class _FeatureHighlightCard extends StatelessWidget {
-  const _FeatureHighlightCard({
-    required this.icon,
+class _RoleOption {
+  const _RoleOption({
+    required this.id,
     required this.title,
     required this.description,
+    required this.icon,
   });
 
-  final IconData icon;
+  final String id;
   final String title;
   final String description;
+  final IconData icon;
+}
+
+class _RoleCard extends StatelessWidget {
+  const _RoleCard({
+    required this.role,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _RoleOption role;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return KheyalCard(
-      padding: const EdgeInsets.all(KheyalSpacing.md),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: KheyalColors.primaryFixed,
-              borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
+    return Material(
+      color: selected
+          ? KheyalColors.primaryFixed.withValues(alpha: 0.55)
+          : KheyalColors.surfaceLowest,
+      borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
+        child: Container(
+          padding: const EdgeInsets.all(KheyalSpacing.md),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
+            border: Border.all(
+              color: selected
+                  ? KheyalColors.primaryContainer
+                  : KheyalColors.outlineVariant.withValues(alpha: 0.45),
+              width: selected ? 1.3 : 1.0,
             ),
-            child: Icon(
-              icon,
-              color: KheyalColors.primary,
-              size: 22,
-            ),
+            boxShadow: selected
+                ? null
+                : [
+                    BoxShadow(
+                      color: KheyalColors.primary.withValues(alpha: 0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
-          const SizedBox(width: KheyalSpacing.sm + 4),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: textTheme.titleMedium?.copyWith(
-                    color: KheyalColors.onSurface,
-                  ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: selected
+                      ? KheyalColors.primaryContainer
+                      : KheyalColors.surfaceLow,
+                  borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
                 ),
-                const SizedBox(height: KheyalSpacing.xs),
-                Text(
-                  description,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: KheyalColors.onSurfaceVariant,
+                child: Icon(
+                  role.icon,
+                  size: 24,
+                  color: selected
+                      ? KheyalColors.onPrimary
+                      : KheyalColors.primaryContainer,
+                ),
+              ),
+              const SizedBox(width: KheyalSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      role.title,
+                      style: textTheme.titleMedium?.copyWith(
+                        color: KheyalColors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      role.description,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: selected
+                            ? KheyalColors.primary
+                            : KheyalColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: KheyalSpacing.sm),
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    size: 22,
+                    color: KheyalColors.primaryContainer,
                   ),
                 ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

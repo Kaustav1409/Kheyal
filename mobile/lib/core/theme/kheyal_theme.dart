@@ -42,8 +42,10 @@ class KheyalTheme {
     );
 
     final defaultBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
-      borderSide: const BorderSide(color: KheyalColors.outlineVariant),
+      borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
+      borderSide: BorderSide(
+        color: KheyalColors.outlineVariant.withValues(alpha: 0.75),
+      ),
     );
 
     return ThemeData(
@@ -64,27 +66,29 @@ class KheyalTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
-          side: const BorderSide(color: KheyalColors.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: KheyalColors.primaryContainer,
           foregroundColor: KheyalColors.onPrimary,
-          minimumSize: const Size.fromHeight(50),
+          minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
+            borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
           ),
           textStyle: textTheme.labelLarge,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: KheyalColors.primary,
-          minimumSize: const Size.fromHeight(50),
-          side: const BorderSide(color: KheyalColors.outlineVariant),
+          backgroundColor: KheyalColors.surfaceLowest,
+          foregroundColor: KheyalColors.onSurface,
+          minimumSize: const Size.fromHeight(52),
+          side: BorderSide(
+            color: KheyalColors.outlineVariant.withValues(alpha: 0.8),
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
+            borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -99,18 +103,18 @@ class KheyalTheme {
         border: defaultBorder,
         enabledBorder: defaultBorder,
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
+          borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
           borderSide: const BorderSide(
             color: KheyalColors.primaryContainer,
             width: 1.5,
           ),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
+          borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
           borderSide: const BorderSide(color: KheyalColors.error),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(KheyalSpacing.radiusSm),
+          borderRadius: BorderRadius.circular(KheyalSpacing.radiusMd),
           borderSide: const BorderSide(color: KheyalColors.error, width: 1.5),
         ),
       ),

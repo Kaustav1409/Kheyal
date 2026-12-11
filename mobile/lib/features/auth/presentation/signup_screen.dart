@@ -4,13 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/kheyal_colors.dart';
 import '../../../core/theme/kheyal_spacing.dart';
-import '../../../core/widgets/kheyal_ambient_background.dart';
 import '../../../core/widgets/kheyal_button.dart';
-import '../../../core/widgets/kheyal_card.dart';
 import '../../../core/widgets/kheyal_error_banner.dart';
 import '../../../core/widgets/kheyal_text_field.dart';
 import '../providers/auth_controller.dart';
-import 'widgets/auth_brand_header.dart';
 import 'widgets/google_placeholder_button.dart';
 
 /// Stitch `04. Sign Up (Refined)` (`f8d4877a190e46669093c4b5f75ccd06`) and inline
@@ -27,6 +24,7 @@ class SignupScreen extends ConsumerStatefulWidget {
 
 class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -35,17 +33,33 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
   }
 
-  bool get _hasMinLength => _passwordController.text.length >= 8;
+  String? _validateName(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) {
+      return 'Full name is required.';
+    }
+    if (trimmed.length > 120) {
+      return 'Name must not exceed 120 characters.';
+    }
+    return null;
+  }
 
-  bool get _passwordsMatch =>
-      _confirmPasswordController.text.isNotEmpty &&
-      _passwordController.text == _confirmPasswordController.text;
+  int get _passwordStrengthSegments {
+    final p = _passwordController.text;
+    if (p.isEmpty) return 0;
+    var score = 1;
+    if (p.length >= 8) score++;
+    if (RegExp(r'[A-Za-z]').hasMatch(p) && RegExp(r'\d').hasMatch(p)) score++;
+    if (p.length >= 12 || RegExp(r'[^A-Za-z0-9]').hasMatch(p)) score++;
+    return score.clamp(0, 4);
+  }
 
   String? _validateEmail(String? value) {
     final trimmed = (value ?? '').trim();
@@ -90,6 +104,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
     await ref.read(authControllerProvider.notifier).signup(
           email: _emailController.text.trim(),
+          displayName: _nameController.text.trim(),
           password: _passwordController.text,
         );
   }
@@ -104,151 +119,242 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     final authState = ref.watch(authControllerProvider);
     final textTheme = Theme.of(context).textTheme;
     final isSubmitting = authState.isSubmitting;
+    final strength = _passwordStrengthSegments;
 
     return Scaffold(
-      body: KheyalAmbientBackground(
-        child: SafeArea(
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: KheyalSpacing.screenPadding,
+      backgroundColor: KheyalColors.surface,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.symmetric(
+            horizontal: KheyalSpacing.screenMargin,
+            vertical: KheyalSpacing.lg,
+          ),
+          child: Form(
+            key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: KheyalSpacing.sm),
-                const AuthBrandHeader(
-                  title: 'Create your account',
-                  subtitle: 'Start organizing your deadlines in one calm place.',
+                // Top-left brand mark matching Stitch 04
+                Row(
+                  children: [
+                    ClipOval(
+                      child: Image.asset(
+                        'assets/images/kheyal_logo_circle.png',
+                        width: 40,
+                        height: 40,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    const SizedBox(width: KheyalSpacing.sm + 2),
+                    Text(
+                      'Kheyal',
+                      style: textTheme.titleLarge?.copyWith(
+                        color: KheyalColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: KheyalSpacing.lg),
-                KheyalCard(
-                  padding: const EdgeInsets.all(KheyalSpacing.lg - 4),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (authState.errorMessage != null) ...[
-                          KheyalErrorBanner(message: authState.errorMessage!),
-                          const SizedBox(height: KheyalSpacing.md),
-                        ],
-                        KheyalTextField(
-                          label: 'Email',
-                          controller: _emailController,
-                          hintText: 'student@college.edu',
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          enabled: !isSubmitting,
-                          errorText: authState.fieldErrors['email'],
-                          validator: _validateEmail,
-                          onChanged: (_) =>
-                              ref.read(authControllerProvider.notifier).clearError(),
-                        ),
-                        const SizedBox(height: KheyalSpacing.md),
-                        KheyalTextField(
-                          label: 'Password',
-                          controller: _passwordController,
-                          hintText: 'At least 8 characters',
-                          obscureText: _obscurePassword,
-                          textInputAction: TextInputAction.next,
-                          enabled: !isSubmitting,
-                          errorText: authState.fieldErrors['password'],
-                          validator: _validatePassword,
-                          onChanged: (_) {
-                            setState(() {});
-                            ref.read(authControllerProvider.notifier).clearError();
-                          },
-                          suffixIcon: IconButton(
-                            tooltip: _obscurePassword
-                                ? 'Show password'
-                                : 'Hide password',
-                            icon: Icon(
-                              _obscurePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              color: KheyalColors.secondary,
-                            ),
-                            onPressed: isSubmitting
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _obscurePassword = !_obscurePassword;
-                                    });
-                                  },
-                          ),
-                        ),
-                        const SizedBox(height: KheyalSpacing.md),
-                        KheyalTextField(
-                          label: 'Confirm Password',
-                          controller: _confirmPasswordController,
-                          hintText: 'Re-enter your password',
-                          obscureText: _obscureConfirm,
-                          textInputAction: TextInputAction.done,
-                          enabled: !isSubmitting,
-                          validator: _validateConfirmPassword,
-                          onChanged: (_) {
-                            setState(() {});
-                            ref.read(authControllerProvider.notifier).clearError();
-                          },
-                          suffixIcon: IconButton(
-                            tooltip: _obscureConfirm
-                                ? 'Show confirm password'
-                                : 'Hide confirm password',
-                            icon: Icon(
-                              _obscureConfirm
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                              color: KheyalColors.secondary,
-                            ),
-                            onPressed: isSubmitting
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _obscureConfirm = !_obscureConfirm;
-                                    });
-                                  },
-                          ),
-                        ),
-                        const SizedBox(height: KheyalSpacing.sm + 4),
-                        _PasswordRuleItem(
-                          met: _hasMinLength,
-                          label: 'At least 8 characters',
-                        ),
-                        const SizedBox(height: KheyalSpacing.xs),
-                        _PasswordRuleItem(
-                          met: _passwordsMatch,
-                          label: 'Passwords match',
-                        ),
-                        const SizedBox(height: KheyalSpacing.lg),
-                        KheyalButton(
-                          label: 'Create Account',
-                          isLoading: isSubmitting,
-                          onPressed: _submit,
-                        ),
-                        const SizedBox(height: KheyalSpacing.md),
-                        Row(
-                          children: [
-                            const Expanded(child: Divider()),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: KheyalSpacing.sm + 4,
-                              ),
-                              child: Text(
-                                'or',
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: KheyalColors.secondary,
-                                ),
-                              ),
-                            ),
-                            const Expanded(child: Divider()),
-                          ],
-                        ),
-                        const SizedBox(height: KheyalSpacing.md),
-                        GooglePlaceholderButton(enabled: !isSubmitting),
-                      ],
-                    ),
+                Text(
+                  'Create your Kheyal account.',
+                  style: textTheme.headlineMedium?.copyWith(
+                    fontSize: 28,
+                    height: 34 / 28,
+                    color: KheyalColors.primary,
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.xs + 2),
+                Text(
+                  'One space for everything you want to learn and achieve.',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: KheyalColors.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: KheyalSpacing.lg),
+                if (authState.errorMessage != null) ...[
+                  KheyalErrorBanner(message: authState.errorMessage!),
+                  const SizedBox(height: KheyalSpacing.md),
+                ],
+                KheyalTextField(
+                  label: 'Full name',
+                  controller: _nameController,
+                  hintText: 'Your Name',
+                  keyboardType: TextInputType.name,
+                  textInputAction: TextInputAction.next,
+                  enabled: !isSubmitting,
+                  errorText: authState.fieldErrors['displayName'],
+                  validator: _validateName,
+                  onChanged: (_) =>
+                      ref.read(authControllerProvider.notifier).clearError(),
+                  prefixIcon: const Icon(
+                    Icons.person_outline_rounded,
+                    size: 20,
+                    color: KheyalColors.outline,
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.md + 2),
+                KheyalTextField(
+                  label: 'Email address',
+                  controller: _emailController,
+                  hintText: 'student@college.edu',
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  enabled: !isSubmitting,
+                  errorText: authState.fieldErrors['email'],
+                  validator: _validateEmail,
+                  onChanged: (_) =>
+                      ref.read(authControllerProvider.notifier).clearError(),
+                  prefixIcon: const Icon(
+                    Icons.mail_outline_rounded,
+                    size: 20,
+                    color: KheyalColors.outline,
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.md + 2),
+                KheyalTextField(
+                  label: 'Password',
+                  controller: _passwordController,
+                  hintText: 'At least 8 characters',
+                  obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.next,
+                  enabled: !isSubmitting,
+                  errorText: authState.fieldErrors['password'],
+                  validator: _validatePassword,
+                  onChanged: (_) {
+                    setState(() {});
+                    ref.read(authControllerProvider.notifier).clearError();
+                  },
+                  prefixIcon: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 20,
+                    color: KheyalColors.outline,
+                  ),
+                  suffixIcon: IconButton(
+                    tooltip: _obscurePassword
+                        ? 'Show password'
+                        : 'Hide password',
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: KheyalColors.secondary,
+                    ),
+                    onPressed: isSubmitting
+                        ? null
+                        : () {
+                            setState(() {
+                              _obscurePassword = !_obscurePassword;
+                            });
+                          },
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.sm),
+                // 4-segment password strength bar matching Stitch 04
+                Row(
+                  children: [
+                    for (var i = 0; i < 4; i++) ...[
+                      Expanded(
+                        child: Container(
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: i < strength
+                                ? KheyalColors.primaryContainer
+                                : KheyalColors.surfaceHighest,
+                            borderRadius: BorderRadius.circular(
+                              KheyalSpacing.radiusFull,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (i < 3) const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Use 8+ characters with a mix of letters & numbers',
+                  style: textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    color: KheyalColors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.md + 2),
+                KheyalTextField(
+                  label: 'Confirm password',
+                  controller: _confirmPasswordController,
+                  hintText: 'Re-enter your password',
+                  obscureText: _obscureConfirm,
+                  textInputAction: TextInputAction.done,
+                  enabled: !isSubmitting,
+                  validator: _validateConfirmPassword,
+                  onChanged: (_) {
+                    setState(() {});
+                    ref.read(authControllerProvider.notifier).clearError();
+                  },
+                  prefixIcon: const Icon(
+                    Icons.verified_user_outlined,
+                    size: 20,
+                    color: KheyalColors.outline,
+                  ),
+                  suffixIcon: IconButton(
+                    tooltip: _obscureConfirm
+                        ? 'Show confirm password'
+                        : 'Hide confirm password',
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      color: KheyalColors.secondary,
+                    ),
+                    onPressed: isSubmitting
+                        ? null
+                        : () {
+                            setState(() {
+                              _obscureConfirm = !_obscureConfirm;
+                            });
+                          },
+                  ),
+                ),
+                const SizedBox(height: KheyalSpacing.lg + 4),
+                KheyalButton(
+                  label: 'Create Account',
+                  trailing: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  isLoading: isSubmitting,
+                  onPressed: _submit,
+                ),
+                const SizedBox(height: KheyalSpacing.md + 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Divider(
+                        color:
+                            KheyalColors.outlineVariant.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KheyalSpacing.sm + 4,
+                      ),
+                      child: Text(
+                        'or',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: KheyalColors.secondary,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Divider(
+                        color:
+                            KheyalColors.outlineVariant.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: KheyalSpacing.md + 4),
+                GooglePlaceholderButton(enabled: !isSubmitting),
+                const SizedBox(height: KheyalSpacing.lg + 4),
                 Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -261,7 +367,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     ),
                     TextButton(
                       onPressed: isSubmitting ? null : _goToLogin,
-                      child: const Text('Log in'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: KheyalColors.primaryContainer,
+                      ),
+                      child: const Text('Log In'),
                     ),
                   ],
                 ),
@@ -270,41 +379,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _PasswordRuleItem extends StatelessWidget {
-  const _PasswordRuleItem({
-    required this.met,
-    required this.label,
-  });
-
-  final bool met;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = met ? KheyalColors.primary : KheyalColors.secondary;
-
-    return Row(
-      children: [
-        Icon(
-          met ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-          size: 16,
-          color: color,
-        ),
-        const SizedBox(width: KheyalSpacing.sm),
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: color,
-                  fontWeight: met ? FontWeight.w600 : FontWeight.w400,
-                ),
-          ),
-        ),
-      ],
     );
   }
 }

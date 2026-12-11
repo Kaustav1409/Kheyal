@@ -2,7 +2,7 @@ const { query } = require('../config/db');
 
 async function findByEmail(email) {
   const sql = `
-    SELECT id, email, password_hash, timezone, created_at, updated_at
+    SELECT id, email, display_name, password_hash, timezone, created_at, updated_at
     FROM users
     WHERE email = $1;
   `;
@@ -12,7 +12,7 @@ async function findByEmail(email) {
 
 async function findById(id) {
   const sql = `
-    SELECT id, email, password_hash, timezone, created_at, updated_at
+    SELECT id, email, display_name, password_hash, timezone, created_at, updated_at
     FROM users
     WHERE id = $1;
   `;
@@ -20,13 +20,13 @@ async function findById(id) {
   return rows[0] || null;
 }
 
-async function create({ email, passwordHash = null, timezone = 'Asia/Kolkata' }) {
+async function create({ email, displayName = null, passwordHash = null, timezone = 'Asia/Kolkata' }) {
   const sql = `
-    INSERT INTO users (email, password_hash, timezone)
-    VALUES ($1, $2, $3)
-    RETURNING id, email, timezone, created_at, updated_at;
+    INSERT INTO users (email, display_name, password_hash, timezone)
+    VALUES ($1, $2, $3, $4)
+    RETURNING id, email, display_name, timezone, created_at, updated_at;
   `;
-  const { rows } = await query(sql, [email.toLowerCase().trim(), passwordHash, timezone]);
+  const { rows } = await query(sql, [email.toLowerCase().trim(), displayName, passwordHash, timezone]);
   return rows[0];
 }
 

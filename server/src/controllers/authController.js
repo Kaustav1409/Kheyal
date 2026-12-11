@@ -42,8 +42,13 @@ function sendAuthSuccess(req, res, { statusCode, message, user, token, expiresAt
 
 async function signup(req, res, next) {
   try {
-    const { email, password, timezone } = req.body;
-    const { user, token, expiresAt } = await authService.signup({ email, password, timezone });
+    const { email, displayName, password, timezone } = req.body;
+    const { user, token, expiresAt } = await authService.signup({
+      email,
+      displayName,
+      password,
+      timezone,
+    });
 
     return sendAuthSuccess(req, res, {
       statusCode: 201,

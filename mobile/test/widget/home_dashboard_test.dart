@@ -60,6 +60,7 @@ class _DashFakeAuthRepository implements AuthRepository {
   Future<AuthSessionResult> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   }) async =>
       throw UnimplementedError();
@@ -439,7 +440,8 @@ void main() {
 
       expect(find.text('DBMS Project Milestone'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Mark Complete'));
+      await tester.drag(find.byType(ListView), const Offset(0, -180));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mark Complete'));
       await tester.pumpAndSettle();
 
@@ -478,7 +480,8 @@ void main() {
       await _pumpDashboard(tester, repo);
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Mark Complete'));
+      await tester.drag(find.byType(ListView), const Offset(0, -180));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mark Complete'));
       await tester.pumpAndSettle();
 
@@ -576,7 +579,8 @@ void main() {
       expect(find.text('1 of 3 completed · 2 remaining'), findsOneWidget);
 
       // Start optimistic completion (PATCH still in flight).
-      await tester.ensureVisible(find.text('Mark Complete'));
+      await tester.drag(find.byType(ListView), const Offset(0, -180));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mark Complete'));
       await tester.pump();
 

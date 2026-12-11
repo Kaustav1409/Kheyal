@@ -29,7 +29,10 @@ void main() {
       );
 
       expect(find.text('Kheyal'), findsOneWidget);
-      expect(find.text('Plan Smart. Move Forward.'), findsOneWidget);
+      expect(
+        find.text('Your learning. Your ideas. Your people. One workspace.'),
+        findsOneWidget,
+      );
       expect(find.byType(Image), findsOneWidget);
     });
 

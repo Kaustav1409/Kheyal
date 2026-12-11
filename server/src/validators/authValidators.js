@@ -10,6 +10,12 @@ function isValidIanaTimezone(tz) {
 }
 
 const signupSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, 'Name cannot be empty')
+    .max(120, 'Name must not exceed 120 characters')
+    .optional(),
   email: z
     .string({ required_error: 'Email is required' })
     .email('Invalid email address')

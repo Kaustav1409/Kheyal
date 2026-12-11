@@ -99,6 +99,7 @@ class _UiFakeAuthRepository implements AuthRepository {
   final _user = UserModel(
     id: 'u-ui-1',
     email: 'student@college.edu',
+    displayName: 'Kaustav Ghosh',
     timezone: 'Asia/Kolkata',
     createdAt: DateTime.utc(2026, 12, 9),
   );
@@ -129,6 +130,7 @@ class _UiFakeAuthRepository implements AuthRepository {
   Future<AuthSessionResult> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   }) async {
     if (signupError != null) throw signupError!;
@@ -136,6 +138,7 @@ class _UiFakeAuthRepository implements AuthRepository {
       user: UserModel(
         id: 'u-ui-2',
         email: email,
+        displayName: displayName,
         timezone: timezone ?? 'Asia/Kolkata',
         createdAt: DateTime.utc(2026, 12, 9),
       ),
@@ -200,8 +203,8 @@ void main() {
       expect(find.byType(OnboardingScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.ensureVisible(find.text('Get Started'));
-      await tester.tap(find.text('Get Started'));
+      await tester.ensureVisible(find.text('Continue'));
+      await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
       expect(storage.onboarding, isTrue);
@@ -302,31 +305,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SignupScreen), findsOneWidget);
 
-      // Verify Email + Password + Confirm Password only (no display_name field).
-      expect(find.byType(TextFormField), findsNWidgets(3));
-      expect(find.text('Full Name'), findsNothing);
-      expect(find.text('Display Name'), findsNothing);
+      // Verify Full name + Email + Password + Confirm Password order (Stitch 04).
+      expect(find.byType(TextFormField), findsNWidgets(4));
+      expect(find.text('Full name'), findsOneWidget);
 
-      // Mismatched / short password validation (04b).
-      await tester.enterText(find.byType(TextFormField).at(0), 'new@college.edu');
-      await tester.enterText(find.byType(TextFormField).at(1), 'short');
-      await tester.enterText(find.byType(TextFormField).at(2), 'mismatch');
+      // Mismatched / short password & missing full name validation (04b).
+      await tester.enterText(find.byType(TextFormField).at(1), 'new@college.edu');
+      await tester.enterText(find.byType(TextFormField).at(2), 'short');
+      await tester.enterText(find.byType(TextFormField).at(3), 'mismatch');
       await tester.ensureVisible(find.text('Create Account'));
       await tester.tap(find.text('Create Account'));
       await tester.pump();
 
+      expect(find.text('Full name is required.'), findsOneWidget);
       expect(find.text('Password must be at least 8 characters.'), findsOneWidget);
       expect(find.text('Passwords do not match.'), findsOneWidget);
 
-      // Valid signup -> navigates to HomeShellScreen.
-      await tester.enterText(find.byType(TextFormField).at(1), 'StrongPass123!');
+      // Valid signup with two-part Full name -> Home shows first name only, no email!
+      await tester.enterText(find.byType(TextFormField).at(0), 'Kaustav Ghosh');
       await tester.enterText(find.byType(TextFormField).at(2), 'StrongPass123!');
+      await tester.enterText(find.byType(TextFormField).at(3), 'StrongPass123!');
       await tester.ensureVisible(find.text('Create Account'));
       await tester.tap(find.text('Create Account'));
       await tester.pumpAndSettle();
 
       expect(find.byType(HomeShellScreen), findsOneWidget);
-      expect(find.text('new@college.edu'), findsOneWidget);
+      expect(find.textContaining('Kaustav.'), findsOneWidget);
+      expect(find.textContaining('new@college.edu'), findsNothing);
     });
 
     testWidgets('HomeShellScreen marks Planner (M2) and Settings (M3) as upcoming and logs out cleanly', (tester) async {
@@ -347,7 +352,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(HomeShellScreen), findsOneWidget);
-      expect(find.text('student@college.edu'), findsOneWidget);
+      expect(find.textContaining('Kaustav.'), findsOneWidget);
+      expect(find.text('Ready to make today count?'), findsOneWidget);
+      expect(find.textContaining('student@college.edu'), findsNothing);
 
       // Switch to Planner tab -> renders live M2.4 Study Planner.
       await tester.tap(find.text('Planner'));

@@ -54,6 +54,7 @@ class _PlannerFakeAuthRepository implements AuthRepository {
   Future<AuthSessionResult> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   }) async =>
       throw UnimplementedError();

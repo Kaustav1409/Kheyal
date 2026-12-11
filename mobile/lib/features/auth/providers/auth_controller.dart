@@ -221,6 +221,7 @@ class AuthController extends Notifier<AuthState> {
   Future<bool> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   }) async {
     if (state.isSubmitting) {
@@ -234,6 +235,7 @@ class AuthController extends Notifier<AuthState> {
       final result = await _repository.signup(
         email: email,
         password: password,
+        displayName: displayName,
         timezone: timezone,
       );
       if (opEpoch != _operationEpoch) return false;

@@ -5,12 +5,21 @@ class UserModel {
     required this.email,
     required this.timezone,
     required this.createdAt,
+    this.displayName,
   });
 
   final String id;
   final String email;
+  final String? displayName;
   final String timezone;
   final DateTime createdAt;
+
+  /// First token of [displayName] for personalized greetings (e.g. "Kaustav Ghosh" -> "Kaustav").
+  String? get firstName {
+    final trimmed = displayName?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
 
   factory UserModel.fromJson(Object? raw) {
     if (raw is! Map<String, dynamic>) {
@@ -19,6 +28,7 @@ class UserModel {
 
     final id = raw['id'];
     final email = raw['email'];
+    final rawDisplayName = raw['displayName'];
     final timezone = raw['timezone'];
     final createdAtRaw = raw['createdAt'];
 
@@ -28,6 +38,13 @@ class UserModel {
     if (email is! String || email.trim().isEmpty) {
       throw const FormatException('Missing or invalid user email.');
     }
+    if (rawDisplayName != null && rawDisplayName is! String) {
+      throw const FormatException('Invalid user displayName.');
+    }
+    final normalizedDisplayName =
+        (rawDisplayName is String && rawDisplayName.trim().isNotEmpty)
+            ? rawDisplayName.trim()
+            : null;
     if (timezone != null && (timezone is! String || timezone.trim().isEmpty)) {
       throw const FormatException('Invalid user timezone.');
     }
@@ -43,6 +60,7 @@ class UserModel {
     return UserModel(
       id: id,
       email: email,
+      displayName: normalizedDisplayName,
       timezone: (timezone as String?) ?? 'Asia/Kolkata',
       createdAt: createdAt,
     );
@@ -51,6 +69,7 @@ class UserModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'email': email,
+        if (displayName != null) 'displayName': displayName,
         'timezone': timezone,
         'createdAt': createdAt.toIso8601String(),
       };

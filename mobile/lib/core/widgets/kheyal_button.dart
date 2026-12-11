@@ -12,6 +12,7 @@ class KheyalButton extends StatelessWidget {
     this.variant = KheyalButtonVariant.primary,
     this.isLoading = false,
     this.leading,
+    this.trailing,
   });
 
   final String label;
@@ -19,6 +20,7 @@ class KheyalButton extends StatelessWidget {
   final KheyalButtonVariant variant;
   final bool isLoading;
   final Widget? leading;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +50,10 @@ class KheyalButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              if (trailing != null) ...[
+                const SizedBox(width: KheyalSpacing.sm),
+                trailing!,
+              ],
             ],
           );
 

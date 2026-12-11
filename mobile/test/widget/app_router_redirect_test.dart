@@ -129,6 +129,7 @@ class _RouterFakeAuthRepository implements AuthRepository {
   Future<AuthSessionResult> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   }) async {
     return AuthSessionResult(

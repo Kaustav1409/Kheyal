@@ -682,17 +682,17 @@ class _ParsePreviewCardState extends State<ParsePreviewCard> {
           // Explicit confirmation actions (PRD FR-02)
           LayoutBuilder(
             builder: (context, constraints) {
-              final startOverBtn = OutlinedButton(
+              final startOverBtn = FilledButton.tonal(
                 key: const ValueKey('capture_start_over_button'),
                 onPressed: widget.isSaving ? null : widget.onStartOver,
-                style: OutlinedButton.styleFrom(
+                style: FilledButton.styleFrom(
                   minimumSize: const Size(double.infinity, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
+                  backgroundColor: KheyalColors.surfaceDefault,
                   foregroundColor: KheyalColors.onSurface,
-                  side: const BorderSide(color: KheyalColors.outlineVariant),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(
-                      KheyalSpacing.radiusLg,
+                      KheyalSpacing.radiusMd,
                     ),
                   ),
                 ),

@@ -12,6 +12,7 @@ class KheyalTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.textInputAction,
+    this.prefixIcon,
     this.suffixIcon,
     this.onChanged,
     this.validator,
@@ -25,6 +26,7 @@ class KheyalTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
+  final Widget? prefixIcon;
   final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
   final FormFieldValidator<String>? validator;
@@ -56,6 +58,7 @@ class KheyalTextField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hintText,
             errorText: errorText,
+            prefixIcon: prefixIcon,
             suffixIcon: suffixIcon,
           ),
         ),

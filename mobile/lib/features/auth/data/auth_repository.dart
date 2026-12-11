@@ -12,6 +12,7 @@ abstract class AuthRepository {
   Future<AuthSessionResult> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   });
   Future<void> logout();
@@ -76,6 +77,7 @@ class DioAuthRepository implements AuthRepository {
   Future<AuthSessionResult> signup({
     required String email,
     required String password,
+    String? displayName,
     String? timezone,
   }) async {
     try {
@@ -83,6 +85,9 @@ class DioAuthRepository implements AuthRepository {
         'email': email.trim(),
         'password': password,
       };
+      if (displayName != null && displayName.trim().isNotEmpty) {
+        body['displayName'] = displayName.trim();
+      }
       if (timezone != null && timezone.trim().isNotEmpty) {
         body['timezone'] = timezone.trim();
       }

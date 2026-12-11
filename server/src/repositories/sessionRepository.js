@@ -20,6 +20,7 @@ async function findActiveByTokenHash(tokenHash) {
       s.created_at AS session_created_at,
       u.id AS user_id,
       u.email,
+      u.display_name,
       u.timezone,
       u.created_at AS user_created_at
     FROM sessions s
