@@ -1,6 +1,10 @@
 const { query } = require('../config/db');
 
-async function create({ userId, title, subject = null, dueAt = null, hasDueTime = true, effortHours = null }) {
+async function create(
+  { userId, title, subject = null, dueAt = null, hasDueTime = true, effortHours = null },
+  client = null
+) {
+  const exec = client ? client.query.bind(client) : query;
   const sql = `
     INSERT INTO deadlines (user_id, title, subject, due_at, has_due_time, effort_hours)
     VALUES ($1, $2, $3, $4, $5, $6)
@@ -17,7 +21,7 @@ async function create({ userId, title, subject = null, dueAt = null, hasDueTime 
       created_at AS "createdAt", 
       updated_at AS "updatedAt";
   `;
-  const { rows } = await query(sql, [
+  const { rows } = await exec(sql, [
     userId,
     title,
     subject,
@@ -91,7 +95,8 @@ async function findByIdAndUser({ id, userId }) {
   return rows[0] || null;
 }
 
-async function update({ id, userId, fields }) {
+async function update({ id, userId, fields }, client = null) {
+  const exec = client ? client.query.bind(client) : query;
   const setClauses = ['updated_at = NOW()'];
   const params = [id, userId];
 
@@ -149,7 +154,7 @@ async function update({ id, userId, fields }) {
       (status = 'active' AND due_at IS NOT NULL AND due_at < NOW()) AS "isOverdue";
   `;
 
-  const { rows } = await query(sql, params);
+  const { rows } = await exec(sql, params);
   return rows[0] || null;
 }
 

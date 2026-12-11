@@ -36,3 +36,23 @@ $RECYCLE.BIN/
 
 # Build output
 build/
+
+# Firebase & Push Credentials (Public Repo Protection)
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+*firebase-adminsdk*.json
+*service-account*.json
+firebase_options.dart
+
+# Android & iOS Signing Secrets
+*.jks
+*.keystore
+key.properties
+**/key.properties
+*.p12
+*.p8
+*.mobileprovision
+*.pem
+*.key

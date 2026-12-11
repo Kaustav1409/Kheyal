@@ -107,24 +107,24 @@ describe('Milestone 6: Reminder Engine & Web Push Delivery', () => {
       effort_hours: 4.0,
     };
 
-    it('formats 48h, 24h, 6h, night_before, and morning_of copy', () => {
+    it('formats 48h, 24h, 6h, night_before, and morning_of copy in clear English', () => {
       const copy48h = formatNotification({ kind: '48h' }, mockDeadline);
-      expect(copy48h.title).toContain('2 din baaki');
-      expect(copy48h.body).toContain('~4h kaam');
+      expect(copy48h.title).toContain('2 days left');
+      expect(copy48h.body).toContain('~4h of work');
 
       const copy24h = formatNotification({ kind: '24h' }, mockDeadline);
-      expect(copy24h.title).toContain('Kal due:');
-      expect(copy24h.body).toContain('Ho jayega');
+      expect(copy24h.title).toContain('Due tomorrow:');
+      expect(copy24h.body).toContain('Due in 24 hours');
 
       const copy6h = formatNotification({ kind: '6h' }, mockDeadline);
-      expect(copy6h.title).toContain('6 ghante bache');
+      expect(copy6h.title).toContain('Due in 6 hours:');
 
       const copyNight = formatNotification({ kind: 'night_before' }, mockDeadline);
-      expect(copyNight.title).toContain('Kal due:');
-      expect(copyNight.body).toContain('Time set nahi hai');
+      expect(copyNight.title).toContain('Due tomorrow:');
+      expect(copyNight.body).toContain('No due time set');
 
       const copyMorning = formatNotification({ kind: 'morning_of' }, mockDeadline);
-      expect(copyMorning.title).toContain('Aaj due:');
+      expect(copyMorning.title).toContain('Due today:');
     });
   });
 

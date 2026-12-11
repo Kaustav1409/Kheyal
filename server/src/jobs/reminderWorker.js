@@ -6,7 +6,7 @@ const MAX_ATTEMPTS = 3;
 const GRACE_WINDOW_MINUTES = 15;
 
 /**
- * Generates helpful, non-guilt-inducing notification copy in Hinglish per PRD §8.
+ * Generates clear, helpful English notification copy consistent with the mobile UI (M3 Decision 1).
  */
 function formatNotification(reminder, deadline) {
   const titleText = deadline.title || 'Deadline';
@@ -15,26 +15,26 @@ function formatNotification(reminder, deadline) {
 
   switch (reminder.kind) {
     case '48h':
-      title = `${titleText} · 2 din baaki`;
+      title = `${titleText} — 2 days left`;
       body = deadline.effort_hours
-        ? `~${Number(deadline.effort_hours)}h kaam. Aaj thoda shuru karein?`
-        : '2 din baaki hain. Aaj plan bana lein?';
+        ? `~${Number(deadline.effort_hours)}h of work. Start a small piece today?`
+        : '2 days remaining. Plan your start today.';
       break;
     case '24h':
-      title = `Kal due: ${titleText}`;
-      body = 'Kal submission hai. Ho jayega 💪';
+      title = `Due tomorrow: ${titleText}`;
+      body = 'Due in 24 hours. Stay on track.';
       break;
     case '6h':
-      title = `6 ghante bache: ${titleText}`;
-      body = 'Abhi shuru karo toh aaram se ho jayega.';
+      title = `Due in 6 hours: ${titleText}`;
+      body = '6 hours left — start now to finish comfortably.';
       break;
     case 'night_before':
-      title = `Kal due: ${titleText}`;
-      body = 'Time set nahi hai — subah check kar lena.';
+      title = `Due tomorrow: ${titleText}`;
+      body = 'No due time set — review your plan in the morning.';
       break;
     case 'morning_of':
-      title = `Aaj due: ${titleText}`;
-      body = 'Aaj ka plan isse shuru karein?';
+      title = `Due today: ${titleText}`;
+      body = 'Due today. Start your plan with this task.';
       break;
     default:
       title = `Reminder: ${titleText}`;

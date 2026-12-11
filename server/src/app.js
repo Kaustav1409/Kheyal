@@ -6,6 +6,8 @@ const healthRoutes = require('./routes/healthRoutes');
 const authRoutes = require('./routes/authRoutes');
 const deadlineRoutes = require('./routes/deadlineRoutes');
 const pushRoutes = require('./routes/pushRoutes');
+const preferencesRoutes = require('./routes/preferencesRoutes');
+const reminderRoutes = require('./routes/reminderRoutes');
 
 const app = express();
 
@@ -37,6 +39,8 @@ app.use('/health', healthRoutes);
 app.use('/auth', authRoutes);
 app.use('/deadlines', deadlineRoutes);
 app.use('/push', pushRoutes);
+app.use('/me', preferencesRoutes);
+app.use('/reminders', reminderRoutes);
 
 // 404 Not Found handler
 app.use((req, res) => {

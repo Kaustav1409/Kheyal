@@ -210,4 +210,6 @@ function parseDeadlineText(text, options = {}) {
 
 module.exports = {
   parseDeadlineText,
+  getZonedWallClockParts,
+  zonedWallClockToUtc,
 };

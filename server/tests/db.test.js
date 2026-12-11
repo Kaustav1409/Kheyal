@@ -37,6 +37,10 @@ describe('Database Foundation & Migration Runner', () => {
     expect(migrationNames).toContain('003_create_deadlines.sql');
     expect(migrationNames).toContain('004_create_reminders.sql');
     expect(migrationNames).toContain('005_create_push_subscriptions.sql');
+    expect(migrationNames).toContain('006_add_user_display_name.sql');
+    expect(migrationNames).toContain('007_add_user_preferences_columns.sql');
+    expect(migrationNames).toContain('008_add_reminders_opened_at.sql');
+    expect(migrationNames).toContain('009_create_device_push_tokens.sql');
   });
 
   it('creates the required tables with correct constraints', async () => {
@@ -44,7 +48,7 @@ describe('Database Foundation & Migration Runner', () => {
       SELECT table_name
       FROM information_schema.tables
       WHERE table_schema = current_schema()
-        AND table_name IN ('users', 'sessions', 'deadlines', 'reminders', 'push_subscriptions');
+        AND table_name IN ('users', 'sessions', 'deadlines', 'reminders', 'push_subscriptions', 'device_push_tokens');
     `);
 
     const tableNames = tables.map((t) => t.table_name);
@@ -53,6 +57,7 @@ describe('Database Foundation & Migration Runner', () => {
     expect(tableNames).toContain('deadlines');
     expect(tableNames).toContain('reminders');
     expect(tableNames).toContain('push_subscriptions');
+    expect(tableNames).toContain('device_push_tokens');
   });
 
   it('is idempotent: running migrations again applies 0 new files without errors', async () => {
