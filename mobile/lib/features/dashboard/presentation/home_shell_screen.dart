@@ -13,11 +13,34 @@ import '../../auth/providers/auth_controller.dart';
 import '../../deadlines/data/deadline_model.dart';
 import '../../deadlines/presentation/study_planner_screen.dart';
 import '../../deadlines/providers/deadlines_providers.dart';
+import '../../notifications/providers/reminders_providers.dart';
 import '../../preferences/presentation/profile_settings_screen.dart';
 import 'widgets/daily_progress_header.dart';
 import 'widgets/deadline_list_tile.dart';
 import 'widgets/hero_task_card.dart';
 import 'widgets/overdue_alert_banner.dart';
+
+/// Active bottom-navigation tab index for [HomeShellScreen].
+///
+/// Resets to `0` (Home) whenever the authenticated user changes so account
+/// switches always land cleanly on Home.
+class HomeShellTabNotifier extends Notifier<int> {
+  @override
+  int build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
+    return 0;
+  }
+
+  void select(int index) {
+    if (index >= 0 && index <= 2 && state != index) {
+      state = index;
+    }
+  }
+}
+
+final homeShellTabProvider = NotifierProvider<HomeShellTabNotifier, int>(
+  HomeShellTabNotifier.new,
+);
 
 /// Stitch `06. Home Dashboard (Refined)` (`f941abf93a364bdfade637329ec35b62`)
 /// — Milestone M2.2 Live Home Dashboard inside the Authenticated Shell.
@@ -34,7 +57,6 @@ class HomeShellScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
-  int _selectedIndex = 0;
 
   Future<void> _handleComplete(RankedDeadlineModel item) =>
       _handleCompleteById(item.deadline.id, item.deadline.title);
@@ -123,7 +145,10 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
     ref.invalidate(
       deadlinesListProvider(const DeadlineListFilter(status: 'completed')),
     );
-    await ref.read(rankedDeadlinesProvider.notifier).refresh();
+    await Future.wait<void>([
+      ref.read(rankedDeadlinesProvider.notifier).refresh(),
+      ref.read(remindersFeedProvider.notifier).refresh(),
+    ]);
   }
 
   void _openSmartCapture() {
@@ -133,17 +158,25 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
     }
   }
 
+  void _openNotifications() {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.push(RoutePaths.notifications);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final user = authState.user;
     final isLoggingOut = authState.isSubmitting;
+    final selectedIndex = ref.watch(homeShellTabProvider);
 
     return Scaffold(
       body: KheyalAmbientBackground(
         child: SafeArea(
           child: IndexedStack(
-            index: _selectedIndex,
+            index: selectedIndex,
             children: [
               _HomeDashboardTab(
                 firstName: user?.firstName,
@@ -156,15 +189,16 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
                   ref
                       .read(plannerTabProvider.notifier)
                       .select(PlannerTab.overdue);
-                  setState(() => _selectedIndex = 1);
+                  ref.read(homeShellTabProvider.notifier).select(1);
                 },
                 onOpenPlannerUpcoming: () {
                   ref
                       .read(plannerTabProvider.notifier)
                       .select(PlannerTab.upcoming);
-                  setState(() => _selectedIndex = 1);
+                  ref.read(homeShellTabProvider.notifier).select(1);
                 },
                 onOpenCapture: _openSmartCapture,
+                onOpenNotifications: _openNotifications,
               ),
               StudyPlannerScreen(
                 onOpenCapture: _openSmartCapture,
@@ -195,11 +229,11 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
           height: 68,
           elevation: 0,
           surfaceTintColor: Colors.transparent,
-          selectedIndex: _selectedIndex,
+          selectedIndex: selectedIndex,
           backgroundColor: Colors.transparent,
           indicatorColor: KheyalColors.primaryFixed,
           onDestinationSelected: (index) {
-            setState(() => _selectedIndex = index);
+            ref.read(homeShellTabProvider.notifier).select(index);
           },
           destinations: const [
             NavigationDestination(
@@ -235,6 +269,7 @@ class _HomeDashboardTab extends ConsumerWidget {
     required this.onOpenPlannerOverdue,
     required this.onOpenPlannerUpcoming,
     required this.onOpenCapture,
+    required this.onOpenNotifications,
   });
 
   final String? firstName;
@@ -245,6 +280,7 @@ class _HomeDashboardTab extends ConsumerWidget {
   final VoidCallback onOpenPlannerOverdue;
   final VoidCallback onOpenPlannerUpcoming;
   final VoidCallback onOpenCapture;
+  final VoidCallback onOpenNotifications;
 
   static String _greetingForHour(int hour) {
     if (hour >= 5 && hour < 12) return 'Good morning';
@@ -270,6 +306,7 @@ class _HomeDashboardTab extends ConsumerWidget {
     final isLoadingCompleted =
         completedAsync.isLoading && completedList == null;
     final baseCompletedCount = completedList?.length ?? 0;
+    final unreadRemindersCount = ref.watch(unreadRemindersCountProvider);
     final greeting = _greetingForHour(DateTime.now().hour);
 
     return Column(
@@ -303,6 +340,8 @@ class _HomeDashboardTab extends ConsumerWidget {
               Expanded(
                 child: Text(
                   'Home',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: textTheme.titleLarge?.copyWith(
                     color: KheyalColors.onSurface,
                     fontWeight: FontWeight.w600,
@@ -315,7 +354,7 @@ class _HomeDashboardTab extends ConsumerWidget {
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(48, 40),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: KheyalSpacing.md,
+                    horizontal: KheyalSpacing.sm + 4,
                   ),
                   backgroundColor: KheyalColors.primary,
                   foregroundColor: KheyalColors.onPrimary,
@@ -328,7 +367,44 @@ class _HomeDashboardTab extends ConsumerWidget {
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Add'),
               ),
-              const SizedBox(width: KheyalSpacing.sm),
+              const SizedBox(width: KheyalSpacing.xs + 2),
+              Container(
+                decoration: BoxDecoration(
+                  color: KheyalColors.surfaceLowest,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: KheyalColors.outlineVariant.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: IconButton(
+                  key: const ValueKey('home_notifications_button'),
+                  tooltip: unreadRemindersCount > 0
+                      ? 'Notifications ($unreadRemindersCount unread)'
+                      : 'Notifications',
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
+                  onPressed: onOpenNotifications,
+                  icon: Badge(
+                    isLabelVisible: unreadRemindersCount > 0,
+                    backgroundColor: KheyalColors.primary,
+                    textColor: KheyalColors.onPrimary,
+                    label: Text(
+                      unreadRemindersCount > 99
+                          ? '99+'
+                          : '$unreadRemindersCount',
+                      key: const ValueKey('home_notifications_badge'),
+                    ),
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 20,
+                      color: KheyalColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: KheyalSpacing.xs + 2),
               Container(
                 decoration: BoxDecoration(
                   color: KheyalColors.surfaceLowest,

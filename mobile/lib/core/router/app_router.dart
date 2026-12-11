@@ -8,6 +8,7 @@ import '../../features/auth/presentation/splash_screen.dart';
 import '../../features/auth/providers/auth_controller.dart';
 import '../../features/dashboard/presentation/home_shell_screen.dart';
 import '../../features/deadlines/presentation/smart_capture_screen.dart';
+import '../../features/notifications/presentation/notification_centre_screen.dart';
 import 'route_paths.dart';
 
 /// Minimum duration [SplashScreen] remains visible once mounted on screen.
@@ -145,6 +146,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.capture,
         builder: (context, state) => const SmartCaptureScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.notifications,
+        builder: (context, state) => const NotificationCentreScreen(),
       ),
     ],
   );

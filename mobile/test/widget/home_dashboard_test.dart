@@ -17,6 +17,9 @@ import 'package:kheyal_mobile/features/dashboard/presentation/widgets/overdue_al
 import 'package:kheyal_mobile/features/deadlines/data/deadline_model.dart';
 import 'package:kheyal_mobile/features/deadlines/data/deadline_repository.dart';
 import 'package:kheyal_mobile/features/deadlines/providers/deadlines_providers.dart';
+import 'package:kheyal_mobile/features/notifications/data/reminder_feed_model.dart';
+import 'package:kheyal_mobile/features/notifications/data/reminders_repository.dart';
+import 'package:kheyal_mobile/features/notifications/providers/reminders_providers.dart';
 
 class _DashFakeTokenStorage implements TokenStorage {
   String? token = 'valid_token';
@@ -226,10 +229,31 @@ void _setViewport(WidgetTester tester, Size size) {
   });
 }
 
+class _DashFakeRemindersRepository implements RemindersRepository {
+  _DashFakeRemindersRepository({this.unreadCount = 0});
+
+  final int unreadCount;
+
+  @override
+  Future<RemindersFeedResponse> getFeed({
+    int limit = 50,
+    bool unreadOnly = false,
+  }) async =>
+      RemindersFeedResponse(
+        reminders: const [],
+        unreadCount: unreadCount,
+      );
+
+  @override
+  Future<DateTime> markOpened(String reminderId) async =>
+      DateTime.utc(2026, 12, 11, 12, 0);
+}
+
 Future<void> _pumpDashboard(
   WidgetTester tester,
-  _DashFakeDeadlineRepository deadlineRepo,
-) async {
+  _DashFakeDeadlineRepository deadlineRepo, {
+  int unreadNotifications = 0,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -237,6 +261,9 @@ Future<void> _pumpDashboard(
         tokenStorageProvider.overrideWithValue(_DashFakeTokenStorage()),
         authRepositoryProvider.overrideWithValue(_DashFakeAuthRepository()),
         deadlineRepositoryProvider.overrideWithValue(deadlineRepo),
+        remindersRepositoryProvider.overrideWithValue(
+          _DashFakeRemindersRepository(unreadCount: unreadNotifications),
+        ),
       ],
       child: const KheyalApp(useGoogleFonts: false),
     ),
@@ -752,5 +779,29 @@ void main() {
       expect(container.read(plannerTabProvider), PlannerTab.upcoming);
       expect(find.text('Study Planner'), findsOneWidget);
     });
+
+    testWidgets(
+      'M3.3: Home top bar shows unread notifications badge and navigates to Notification Centre',
+      (tester) async {
+        _setViewport(tester, const Size(320, 568));
+        final repo = _DashFakeDeadlineRepository();
+
+        await _pumpDashboard(tester, repo, unreadNotifications: 3);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey('home_notifications_button')),
+          findsOneWidget,
+        );
+        expect(find.text('3'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('home_notifications_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Notification Centre'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
