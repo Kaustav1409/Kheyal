@@ -679,5 +679,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home_add_task_fab')), findsOneWidget);
     });
+
+    testWidgets('M2.4: tapping Overdue banner opens Planner with Overdue tab selected', (tester) async {
+      _setViewport(tester, const Size(393, 852));
+      final repo = _DashFakeDeadlineRepository()
+        ..activeRanked = [
+          _makeRanked(
+            id: 'd-ov-1',
+            title: 'Submit DBMS Assignment',
+            subject: 'DBMS',
+            rank: 1,
+            isOverdue: true,
+            dueAt: DateTime.now().subtract(const Duration(hours: 4)).toUtc(),
+          ),
+        ];
+
+      await _pumpDashboard(tester, repo);
+      await tester.pumpAndSettle();
+
+      final banner = find.textContaining('overdue');
+      expect(banner, findsWidgets);
+      await tester.tap(banner.first);
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeShellScreen)),
+      );
+      expect(container.read(plannerTabProvider), PlannerTab.overdue);
+      expect(find.text('Study Planner'), findsOneWidget);
+    });
   });
 }

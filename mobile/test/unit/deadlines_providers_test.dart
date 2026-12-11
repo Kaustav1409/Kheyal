@@ -87,6 +87,8 @@ class _FakeDeadlineRepository implements DeadlineRepository {
   Completer<RankedNextResponse>? nextCompleter;
   Completer<ParsedDeadlinePreview>? parseCompleter;
   Completer<CreateDeadlineResult>? createCompleter;
+  Completer<void>? deleteCompleter;
+  int deleteCalls = 0;
   final Set<String> failUpdateIds = {};
   Map<String, List<RankedDeadlineModel>>? rankedByUserId;
   Map<String, List<DeadlineModel>>? completedByUserId;
@@ -224,7 +226,14 @@ class _FakeDeadlineRepository implements DeadlineRepository {
   }
 
   @override
-  Future<void> delete(String id) async {}
+  Future<void> delete(String id) async {
+    deleteCalls++;
+    if (deleteCompleter != null) {
+      final completer = deleteCompleter!;
+      deleteCompleter = null;
+      await completer.future;
+    }
+  }
 }
 
 RankedDeadlineModel _sampleRanked(String id, {int rank = 1}) {
@@ -762,6 +771,89 @@ void main() {
         isolatedContainer.read(taskCaptureControllerProvider).lastSavedResult,
         isNull,
       );
+    });
+
+    test('DeadlineMutationController ignores duplicate in-flight updates and isolates account switches', () async {
+      final storage = _TestTokenStorage()..token = 'tok-user-a';
+      final authRepo = _SwitchableAuthRepository();
+      final isolatedRepo = _FakeDeadlineRepository();
+      final isolatedContainer = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          deadlineRepositoryProvider.overrideWithValue(isolatedRepo),
+        ],
+      );
+      addTearDown(isolatedContainer.dispose);
+
+      await isolatedContainer.read(authControllerProvider.notifier).bootstrap();
+
+      final completer = Completer<void>();
+      isolatedRepo.updateCompleters['d-mut-1'] = completer;
+
+      final mutNotifier =
+          isolatedContainer.read(deadlineMutationControllerProvider.notifier);
+      final firstFuture = mutNotifier.updateDeadline('d-mut-1', title: 'Updated A');
+      // Duplicate call for same ID while in flight is ignored.
+      final dupResult =
+          await mutNotifier.updateDeadline('d-mut-1', title: 'Dup A');
+      expect(dupResult.ignored, isTrue);
+      expect(isolatedRepo.updateCalls, 1);
+
+      // Account switches from User A to User B while User A's PATCH is in flight.
+      await isolatedContainer.read(authControllerProvider.notifier).logout();
+      await isolatedContainer.read(authControllerProvider.notifier).login(
+            email: 'b@college.edu',
+            password: 'Password123!',
+          );
+
+      // User A's late PATCH completes -> must be ignored cleanly.
+      completer.complete();
+      final firstResult = await firstFuture;
+      expect(firstResult.ignored, isTrue);
+      expect(firstResult.succeeded, isFalse);
+    });
+
+    test('DeadlineMutationController isolates late deleteDeadline across account switch and resets plannerTab', () async {
+      final storage = _TestTokenStorage()..token = 'tok-user-a';
+      final authRepo = _SwitchableAuthRepository();
+      final isolatedRepo = _FakeDeadlineRepository();
+      final isolatedContainer = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          deadlineRepositoryProvider.overrideWithValue(isolatedRepo),
+        ],
+      );
+      addTearDown(isolatedContainer.dispose);
+
+      await isolatedContainer.read(authControllerProvider.notifier).bootstrap();
+      isolatedContainer
+          .read(plannerTabProvider.notifier)
+          .select(PlannerTab.overdue);
+      expect(isolatedContainer.read(plannerTabProvider), PlannerTab.overdue);
+
+      final delCompleter = Completer<void>();
+      isolatedRepo.deleteCompleter = delCompleter;
+
+      final mutNotifier =
+          isolatedContainer.read(deadlineMutationControllerProvider.notifier);
+      final deleteFuture = mutNotifier.deleteDeadline('d-del-a');
+
+      // Switch account from User A to User B.
+      await isolatedContainer.read(authControllerProvider.notifier).logout();
+      await isolatedContainer.read(authControllerProvider.notifier).login(
+            email: 'b@college.edu',
+            password: 'Password123!',
+          );
+
+      // Planner tab resets to upcoming for User B.
+      expect(isolatedContainer.read(plannerTabProvider), PlannerTab.upcoming);
+
+      delCompleter.complete();
+      final delResult = await deleteFuture;
+      expect(delResult.ignored, isTrue);
+      expect(delResult.succeeded, isFalse);
     });
   });
 }

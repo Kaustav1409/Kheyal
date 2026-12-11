@@ -11,6 +11,7 @@ import '../../../core/widgets/kheyal_card.dart';
 import '../../../core/widgets/kheyal_error_banner.dart';
 import '../../auth/providers/auth_controller.dart';
 import '../../deadlines/data/deadline_model.dart';
+import '../../deadlines/presentation/study_planner_screen.dart';
 import '../../deadlines/providers/deadlines_providers.dart';
 import 'widgets/daily_progress_header.dart';
 import 'widgets/deadline_list_tile.dart';
@@ -34,10 +35,13 @@ class HomeShellScreen extends ConsumerStatefulWidget {
 class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
   int _selectedIndex = 0;
 
-  Future<void> _handleComplete(RankedDeadlineModel item) async {
+  Future<void> _handleComplete(RankedDeadlineModel item) =>
+      _handleCompleteById(item.deadline.id, item.deadline.title);
+
+  Future<void> _handleCompleteById(String deadlineId, String title) async {
     final err = await ref
         .read(rankedDeadlinesProvider.notifier)
-        .completeDeadline(item.deadline.id);
+        .completeDeadline(deadlineId);
     if (!mounted) return;
 
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -58,13 +62,41 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
       SnackBar(
         duration: const Duration(seconds: 5),
         behavior: SnackBarBehavior.floating,
-        content: Text('Completed "${item.deadline.title}"'),
+        content: Text('Completed "$title"'),
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {
-            _handleUndo(item.deadline.id);
+            _handleUndo(deadlineId);
           },
         ),
+      ),
+    );
+  }
+
+  Future<void> _handleRestoreFromPlanner(DeadlineModel deadline) async {
+    final err = await ref
+        .read(rankedDeadlinesProvider.notifier)
+        .undoCompleteDeadline(deadline.id);
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+
+    if (err != null) {
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(err),
+          backgroundColor: KheyalColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    messenger?.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('Restored "${deadline.title}" to active'),
       ),
     );
   }
@@ -119,15 +151,19 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
                     ref.read(authControllerProvider.notifier).logout(),
                 onRefresh: _handleRefresh,
                 onComplete: _handleComplete,
-                onOpenPlanner: () => setState(() => _selectedIndex = 1),
+                onOpenPlanner: () {
+                  ref
+                      .read(plannerTabProvider.notifier)
+                      .select(PlannerTab.overdue);
+                  setState(() => _selectedIndex = 1);
+                },
                 onOpenCapture: _openSmartCapture,
               ),
-              const _UpcomingMilestoneTab(
-                badge: 'Upcoming — Milestone M2',
-                icon: Icons.event_note_rounded,
-                title: 'Study Planner',
-                description:
-                    'Upcoming, Overdue, and Completed deadline lists, day/week agenda grouping, subject filters, and quick rescheduling will be implemented in Stage M2.4.',
+              StudyPlannerScreen(
+                onOpenCapture: _openSmartCapture,
+                onCompleteDeadline: (deadline) =>
+                    _handleCompleteById(deadline.id, deadline.title),
+                onRestoreDeadline: _handleRestoreFromPlanner,
               ),
               _UpcomingSettingsTab(
                 email: user?.email ?? 'Signed-in student',
@@ -455,60 +491,6 @@ class _EmptyDashboardCard extends StatelessWidget {
             key: const ValueKey('empty_add_task_button'),
             label: hasCompletedTasks ? 'Add another deadline' : 'Add a deadline',
             onPressed: onAddTask,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UpcomingMilestoneTab extends StatelessWidget {
-  const _UpcomingMilestoneTab({
-    required this.badge,
-    required this.icon,
-    required this.title,
-    required this.description,
-  });
-
-  final String badge;
-  final IconData icon;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return SingleChildScrollView(
-      padding: KheyalSpacing.screenPadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: KheyalSpacing.md),
-          KheyalCard(
-            padding: const EdgeInsets.all(KheyalSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _MilestonePill(label: badge),
-                const SizedBox(height: KheyalSpacing.md),
-                Icon(icon, size: 36, color: KheyalColors.primary),
-                const SizedBox(height: KheyalSpacing.sm + 4),
-                Text(
-                  title,
-                  style: textTheme.headlineMedium?.copyWith(
-                    color: KheyalColors.onSurface,
-                  ),
-                ),
-                const SizedBox(height: KheyalSpacing.sm),
-                Text(
-                  description,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: KheyalColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

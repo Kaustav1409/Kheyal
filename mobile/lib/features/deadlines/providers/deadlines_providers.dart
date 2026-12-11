@@ -429,3 +429,182 @@ class TaskCaptureController extends Notifier<TaskCaptureState> {
     state = const TaskCaptureState();
   }
 }
+
+/// Active tab inside Stitch Screen `13 — Study Planner`.
+enum PlannerTab { upcoming, overdue, completed }
+
+final plannerTabProvider =
+    NotifierProvider<PlannerTabNotifier, PlannerTab>(PlannerTabNotifier.new);
+
+class PlannerTabNotifier extends Notifier<PlannerTab> {
+  @override
+  PlannerTab build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
+    return PlannerTab.upcoming;
+  }
+
+  void select(PlannerTab tab) {
+    state = tab;
+  }
+}
+
+/// Result returned by [DeadlineMutationController] for edit/reschedule & delete.
+class DeadlineMutationResult {
+  const DeadlineMutationResult._({
+    required this.succeeded,
+    this.ignored = false,
+    this.errorMessage,
+    this.fieldErrors = const {},
+  });
+
+  const DeadlineMutationResult.ok() : this._(succeeded: true);
+
+  const DeadlineMutationResult.ignored()
+      : this._(succeeded: false, ignored: true);
+
+  const DeadlineMutationResult.failure({
+    required String message,
+    Map<String, String> fieldErrors = const {},
+  }) : this._(
+          succeeded: false,
+          errorMessage: message,
+          fieldErrors: fieldErrors,
+        );
+
+  final bool succeeded;
+  final bool ignored;
+  final String? errorMessage;
+  final Map<String, String> fieldErrors;
+}
+
+final deadlineMutationControllerProvider =
+    NotifierProvider<DeadlineMutationController, int>(
+  DeadlineMutationController.new,
+);
+
+/// Account-isolated, concurrency-safe controller for `PATCH` (edit/reschedule)
+/// and `DELETE` deadline mutations from Study Planner (`13`).
+///
+/// Completion and 5-second Undo remain owned by [RankedDeadlinesNotifier] so
+/// Home Dashboard and Study Planner share a single source of truth with zero
+/// conflicting mutation states.
+class DeadlineMutationController extends Notifier<int> {
+  int _accountEpoch = 0;
+  final Set<String> _inFlightUpdateIds = <String>{};
+  final Set<String> _inFlightDeleteIds = <String>{};
+
+  @override
+  int build() {
+    ref.watch(authControllerProvider.select((s) => s.user?.id));
+    _accountEpoch++;
+    _inFlightUpdateIds.clear();
+    _inFlightDeleteIds.clear();
+    return _accountEpoch;
+  }
+
+  DeadlineRepository get _repository => ref.read(deadlineRepositoryProvider);
+
+  bool _isStaleAccount(int epoch, String? capturedUserId) {
+    if (epoch != _accountEpoch) return true;
+    return ref.read(authControllerProvider).user?.id != capturedUserId;
+  }
+
+  bool isMutating(String deadlineId) =>
+      _inFlightUpdateIds.contains(deadlineId) ||
+      _inFlightDeleteIds.contains(deadlineId);
+
+  Future<DeadlineMutationResult> updateDeadline(
+    String id, {
+    String? title,
+    String? subject,
+    bool clearSubject = false,
+    DateTime? dueAt,
+    bool clearDueAt = false,
+    bool? hasDueTime,
+    double? effortHours,
+    bool clearEffortHours = false,
+  }) async {
+    if (_inFlightUpdateIds.contains(id) || _inFlightDeleteIds.contains(id)) {
+      return const DeadlineMutationResult.ignored();
+    }
+
+    final epoch = _accountEpoch;
+    final capturedUserId = ref.read(authControllerProvider).user?.id;
+    _inFlightUpdateIds.add(id);
+
+    try {
+      await _repository.update(
+        id,
+        title: title,
+        subject: subject,
+        clearSubject: clearSubject,
+        dueAt: dueAt,
+        clearDueAt: clearDueAt,
+        hasDueTime: hasDueTime,
+        effortHours: effortHours,
+        clearEffortHours: clearEffortHours,
+      );
+      if (_isStaleAccount(epoch, capturedUserId)) {
+        return const DeadlineMutationResult.ignored();
+      }
+      ref.invalidate(rankedDeadlinesProvider);
+      ref.invalidate(deadlinesListProvider);
+      return const DeadlineMutationResult.ok();
+    } on ApiException catch (err) {
+      if (_isStaleAccount(epoch, capturedUserId)) {
+        return const DeadlineMutationResult.ignored();
+      }
+      return DeadlineMutationResult.failure(
+        message: err.message,
+        fieldErrors: err.fieldErrors,
+      );
+    } catch (_) {
+      if (_isStaleAccount(epoch, capturedUserId)) {
+        return const DeadlineMutationResult.ignored();
+      }
+      return const DeadlineMutationResult.failure(
+        message: 'Unable to update deadline. Please try again.',
+      );
+    } finally {
+      if (!_isStaleAccount(epoch, capturedUserId)) {
+        _inFlightUpdateIds.remove(id);
+      }
+    }
+  }
+
+  Future<DeadlineMutationResult> deleteDeadline(String id) async {
+    if (_inFlightDeleteIds.contains(id) || _inFlightUpdateIds.contains(id)) {
+      return const DeadlineMutationResult.ignored();
+    }
+
+    final epoch = _accountEpoch;
+    final capturedUserId = ref.read(authControllerProvider).user?.id;
+    _inFlightDeleteIds.add(id);
+
+    try {
+      await _repository.delete(id);
+      if (_isStaleAccount(epoch, capturedUserId)) {
+        return const DeadlineMutationResult.ignored();
+      }
+      ref.invalidate(rankedDeadlinesProvider);
+      ref.invalidate(deadlinesListProvider);
+      return const DeadlineMutationResult.ok();
+    } on ApiException catch (err) {
+      if (_isStaleAccount(epoch, capturedUserId)) {
+        return const DeadlineMutationResult.ignored();
+      }
+      return DeadlineMutationResult.failure(message: err.message);
+    } catch (_) {
+      if (_isStaleAccount(epoch, capturedUserId)) {
+        return const DeadlineMutationResult.ignored();
+      }
+      return const DeadlineMutationResult.failure(
+        message: 'Unable to delete deadline. Please try again.',
+      );
+    } finally {
+      if (!_isStaleAccount(epoch, capturedUserId)) {
+        _inFlightDeleteIds.remove(id);
+      }
+    }
+  }
+}

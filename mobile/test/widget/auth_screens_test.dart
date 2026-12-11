@@ -349,11 +349,13 @@ void main() {
       expect(find.byType(HomeShellScreen), findsOneWidget);
       expect(find.text('student@college.edu'), findsOneWidget);
 
-      // Switch to Planner tab -> explicitly marked upcoming M2.
+      // Switch to Planner tab -> renders live M2.4 Study Planner.
       await tester.tap(find.text('Planner'));
       await tester.pumpAndSettle();
       expect(find.text('Study Planner'), findsOneWidget);
-      expect(find.textContaining('Milestone M2'), findsWidgets);
+      expect(find.text('Upcoming'), findsOneWidget);
+      expect(find.text('Overdue'), findsOneWidget);
+      expect(find.text('Completed'), findsOneWidget);
 
       // Switch to Settings tab -> explicitly marked upcoming M3.
       await tester.tap(find.text('Settings'));
