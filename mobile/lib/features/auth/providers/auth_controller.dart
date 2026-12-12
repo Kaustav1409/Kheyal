@@ -76,6 +76,13 @@ final authControllerProvider = NotifierProvider<AuthController, AuthState>(
   AuthController.new,
 );
 
+/// Optional pre-logout cleanup hook (used by M3.4b to unregister and rotate
+/// the device's FCM token while the current account's Bearer token is still
+/// valid, without introducing a circular Riverpod dependency).
+final beforeLogoutHookProvider = Provider<Future<void> Function()?>((ref) {
+  return null;
+});
+
 class AuthController extends Notifier<AuthState> {
   int _operationEpoch = 0;
   bool _bootstrapAttempted = false;
@@ -276,6 +283,17 @@ class AuthController extends Notifier<AuthState> {
   Future<void> logout() async {
     final opEpoch = ++_operationEpoch;
     state = state.copyWith(isSubmitting: true, clearError: true);
+
+    // M3.4b: run best-effort push token unregister + rotation while the current
+    // account's Bearer token is still valid, before revoking the session.
+    final beforeLogout = ref.read(beforeLogoutHookProvider);
+    if (beforeLogout != null) {
+      try {
+        await beforeLogout();
+      } catch (_) {
+        // Push cleanup failure must never block session logout.
+      }
+    }
 
     try {
       await _repository.logout();

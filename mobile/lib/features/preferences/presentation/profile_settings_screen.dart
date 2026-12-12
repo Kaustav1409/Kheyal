@@ -7,6 +7,7 @@ import '../../../core/widgets/kheyal_button.dart';
 import '../../../core/widgets/kheyal_card.dart';
 import '../../../core/widgets/kheyal_error_banner.dart';
 import '../data/user_preferences_model.dart';
+import '../../notifications/providers/push_providers.dart';
 import '../providers/preferences_providers.dart';
 
 /// Stitch `17 — Profile & Settings` (`fcce8e2364fd4429aa3e0e469170faec`)
@@ -169,11 +170,89 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     }
   }
 
+  Future<void> _handleEnablePush() async {
+    final err = await ref
+        .read(pushNotificationControllerProvider.notifier)
+        .enableNotifications();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: err != null ? KheyalColors.error : null,
+        content: Text(err ?? 'Push notifications enabled for this device'),
+      ),
+    );
+  }
+
+  Future<void> _handleSendTestPush() async {
+    final result = await ref
+        .read(pushNotificationControllerProvider.notifier)
+        .sendTestPush();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: result.ok ? null : KheyalColors.error,
+        content: Text(result.message),
+      ),
+    );
+  }
+
+  static ({String label, bool highlighted, String subtitle}) _pushCopy(
+    PushRegistrationState pushState,
+  ) {
+    switch (pushState.status) {
+      case PushRegistrationStatus.enabled:
+        final count = pushState.registeredDeviceCount;
+        final deviceLabel = count <= 1 ? '1 device registered' : '$count devices registered';
+        return (
+          label: 'Enabled',
+          highlighted: true,
+          subtitle: pushState.backendConfigured
+              ? '$deviceLabel for instant deadline reminders.'
+              : '$deviceLabel. Waiting for server Firebase configuration.',
+        );
+      case PushRegistrationStatus.permissionDenied:
+        return (
+          label: 'Denied',
+          highlighted: false,
+          subtitle:
+              'Notification permission is denied. Allow notifications in system settings to receive alerts.',
+        );
+      case PushRegistrationStatus.notRegistered:
+        return (
+          label: 'Off',
+          highlighted: false,
+          subtitle: pushState.diagnosticMessage ??
+              'Enable notifications to receive 48h, 24h, and 6h deadline reminders on this device.',
+        );
+      case PushRegistrationStatus.loading:
+        return (
+          label: 'Checking',
+          highlighted: false,
+          subtitle: 'Checking device notification permission and registration...',
+        );
+      case PushRegistrationStatus.notConfigured:
+        return (
+          label: 'Not configured',
+          highlighted: false,
+          subtitle:
+              'Mobile push notifications are not configured on this build.',
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final prefsAsync = ref.watch(preferencesControllerProvider);
     final isSaving = ref.watch(preferencesSavingProvider);
+    final pushState = ref.watch(pushNotificationControllerProvider);
+    final pushCopy = _pushCopy(pushState);
 
     return Column(
       children: [
@@ -716,17 +795,74 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                           padding: EdgeInsets.zero,
                           child: Column(
                             children: [
-                              const _SettingsRow(
-                                key: ValueKey('settings_push_status_row'),
+                              _SettingsRow(
+                                key: const ValueKey('settings_push_status_row'),
                                 icon: Icons.notifications_outlined,
                                 title: 'Device push registration',
-                                subtitle:
-                                    'Notification permission & FCM push delivery arrive in Stage M3.4.',
+                                subtitle: pushCopy.subtitle,
                                 trailing: _StatusPill(
-                                  label: 'Not configured',
-                                  highlighted: false,
+                                  label: pushCopy.label,
+                                  highlighted: pushCopy.highlighted,
                                 ),
                               ),
+                              if (pushState.status ==
+                                      PushRegistrationStatus.notRegistered ||
+                                  pushState.status ==
+                                      PushRegistrationStatus
+                                          .permissionDenied) ...[
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    KheyalSpacing.md,
+                                    0,
+                                    KheyalSpacing.md,
+                                    KheyalSpacing.sm,
+                                  ),
+                                  child: TextButton(
+                                    key: const ValueKey(
+                                      'settings_enable_push_button',
+                                    ),
+                                    onPressed: pushState.isBusy
+                                        ? null
+                                        : _handleEnablePush,
+                                    style: TextButton.styleFrom(
+                                      minimumSize:
+                                          const Size(double.infinity, 48),
+                                      foregroundColor: KheyalColors.primary,
+                                    ),
+                                    child: Text(
+                                      pushState.status ==
+                                              PushRegistrationStatus
+                                                  .permissionDenied
+                                          ? 'Request notification permission'
+                                          : 'Enable push notifications',
+                                    ),
+                                  ),
+                                ),
+                              ] else if (pushState.status ==
+                                  PushRegistrationStatus.enabled) ...[
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    KheyalSpacing.md,
+                                    0,
+                                    KheyalSpacing.md,
+                                    KheyalSpacing.sm,
+                                  ),
+                                  child: TextButton(
+                                    key: const ValueKey(
+                                      'settings_test_push_button',
+                                    ),
+                                    onPressed: pushState.isBusy
+                                        ? null
+                                        : _handleSendTestPush,
+                                    style: TextButton.styleFrom(
+                                      minimumSize:
+                                          const Size(double.infinity, 48),
+                                      foregroundColor: KheyalColors.primary,
+                                    ),
+                                    child: const Text('Send test notification'),
+                                  ),
+                                ),
+                              ],
                               Divider(
                                 height: 1,
                                 color: KheyalColors.outlineVariant

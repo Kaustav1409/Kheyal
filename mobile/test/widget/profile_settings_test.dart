@@ -11,6 +11,9 @@ import 'package:kheyal_mobile/features/auth/providers/auth_controller.dart';
 import 'package:kheyal_mobile/features/deadlines/data/deadline_model.dart';
 import 'package:kheyal_mobile/features/deadlines/data/deadline_repository.dart';
 import 'package:kheyal_mobile/features/deadlines/providers/deadlines_providers.dart';
+import 'package:kheyal_mobile/features/notifications/data/device_push_repository.dart';
+import 'package:kheyal_mobile/features/notifications/data/push_notification_service.dart';
+import 'package:kheyal_mobile/features/notifications/providers/push_providers.dart';
 import 'package:kheyal_mobile/features/preferences/data/preferences_repository.dart';
 import 'package:kheyal_mobile/features/preferences/data/user_preferences_model.dart';
 import 'package:kheyal_mobile/features/preferences/presentation/profile_settings_screen.dart';
@@ -154,10 +157,82 @@ void _setViewport(WidgetTester tester, Size size) {
   });
 }
 
+class _SettingsFakePushService implements PushNotificationService {
+  @override
+  bool isAvailable = true;
+
+  @override
+  String platform = 'android';
+
+  PushPermissionStatus permissionStatus = PushPermissionStatus.notDetermined;
+  PushPermissionStatus requestResult = PushPermissionStatus.authorized;
+  String? token = 'fcm_settings_tok';
+
+  @override
+  Future<void> initialize({
+    required void Function(PushMessageEvent event) onForegroundMessage,
+    required void Function(String route) onNotificationTap,
+  }) async {}
+
+  @override
+  Future<PushPermissionStatus> getPermissionStatus() async => permissionStatus;
+
+  @override
+  Future<PushPermissionStatus> requestPermission() async {
+    permissionStatus = requestResult;
+    return requestResult;
+  }
+
+  @override
+  Future<String?> getToken() async => token;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream<String>.empty();
+
+  @override
+  Future<bool> deleteToken() async => true;
+
+  @override
+  Future<String?> consumeInitialRoute() async => null;
+}
+
+class _SettingsFakeDevicePushRepo implements DevicePushRepository {
+  int registeredCount = 0;
+  int testPushCalls = 0;
+
+  @override
+  Future<DevicePushStatus> getStatus() async =>
+      DevicePushStatus(configured: true, count: registeredCount);
+
+  @override
+  Future<void> registerToken({
+    required String platform,
+    required String fcmToken,
+    String? deviceName,
+  }) async {
+    registeredCount++;
+  }
+
+  @override
+  Future<void> unregisterToken({required String fcmToken}) async {}
+
+  @override
+  Future<TestPushSummary> sendTestPush() async {
+    testPushCalls++;
+    return const TestPushSummary(
+      deliveredCount: 1,
+      mobileConfigured: true,
+      mobileDelivered: 1,
+    );
+  }
+}
+
 Future<ProviderContainer> _pumpSettings(
   WidgetTester tester,
   _WidgetFakePreferencesRepo prefRepo, {
   VoidCallback? onLogout,
+  PushNotificationService? pushService,
+  DevicePushRepository? devicePushRepo,
 }) async {
   final container = ProviderContainer(
     overrides: [
@@ -166,6 +241,10 @@ Future<ProviderContainer> _pumpSettings(
       authRepositoryProvider.overrideWithValue(_WidgetFakeAuthRepo()),
       deadlineRepositoryProvider.overrideWithValue(_WidgetFakeDeadlineRepo()),
       preferencesRepositoryProvider.overrideWithValue(prefRepo),
+      if (pushService != null)
+        pushNotificationServiceProvider.overrideWithValue(pushService),
+      if (devicePushRepo != null)
+        devicePushRepositoryProvider.overrideWithValue(devicePushRepo),
     ],
   );
   addTearDown(container.dispose);
@@ -335,6 +414,46 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(repo.prefs.timezone, 'Asia/Dubai');
+      },
+    );
+
+    testWidgets(
+      'M3.4b: shows Off -> Enable push notifications -> Enabled -> Send test notification live',
+      (tester) async {
+        _setViewport(tester, const Size(393, 852));
+        final repo = _WidgetFakePreferencesRepo();
+        final pushService = _SettingsFakePushService()
+          ..permissionStatus = PushPermissionStatus.notDetermined
+          ..requestResult = PushPermissionStatus.authorized;
+        final devicePushRepo = _SettingsFakeDevicePushRepo();
+
+        await _pumpSettings(
+          tester,
+          repo,
+          pushService: pushService,
+          devicePushRepo: devicePushRepo,
+        );
+
+        final enableBtn =
+            find.byKey(const ValueKey('settings_enable_push_button'));
+        await tester.scrollUntilVisible(enableBtn, 200);
+        await tester.pumpAndSettle();
+        expect(find.text('Enable push notifications'), findsOneWidget);
+
+        await tester.tap(enableBtn);
+        await tester.pumpAndSettle();
+
+        expect(devicePushRepo.registeredCount, 1);
+        expect(find.text('Enabled'), findsOneWidget);
+
+        final testBtn = find.byKey(const ValueKey('settings_test_push_button'));
+        expect(testBtn, findsOneWidget);
+        await tester.tap(testBtn);
+        await tester.pumpAndSettle();
+
+        expect(devicePushRepo.testPushCalls, 1);
+        expect(find.text('Test notification sent!'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

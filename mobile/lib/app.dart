@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/kheyal_theme.dart';
 import 'features/auth/providers/auth_controller.dart';
+import 'features/notifications/providers/push_providers.dart';
 
 /// Root Kheyal Flutter application wired to GoRouter & Riverpod.
 class KheyalApp extends ConsumerStatefulWidget {
@@ -31,9 +32,35 @@ class _KheyalAppState extends ConsumerState<KheyalApp> {
     }
   }
 
+  void _consumePendingNotificationRoute() {
+    final authState = ref.read(authControllerProvider);
+    final pendingRoute = ref.read(pendingNotificationRouteProvider);
+    if (!authState.isAuthenticated || pendingRoute == null) return;
+
+    ref.read(pendingNotificationRouteProvider.notifier).clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!ref.read(authControllerProvider).isAuthenticated) return;
+      ref.read(appRouterProvider).push(pendingRoute);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
+    // Keep account-isolated push lifecycle active while authenticated.
+    ref.watch(pushNotificationControllerProvider);
+
+    ref.listen<String?>(pendingNotificationRouteProvider, (_, next) {
+      if (next != null) {
+        _consumePendingNotificationRoute();
+      }
+    });
+    ref.listen<AuthState>(authControllerProvider, (_, next) {
+      if (next.isAuthenticated) {
+        _consumePendingNotificationRoute();
+      }
+    });
 
     return MaterialApp.router(
       title: 'Kheyal',
