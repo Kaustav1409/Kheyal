@@ -1,4 +1,5 @@
 const { query } = require('../config/db');
+const reminderDeliveryRepository = require('./reminderDeliveryRepository');
 
 async function createMany(reminders, client = null) {
   if (!reminders || reminders.length === 0) {
@@ -34,6 +35,7 @@ async function cancelPendingByDeadlineId(deadlineId, client = null) {
     RETURNING id, deadline_id AS "deadlineId", kind, send_at AS "sendAt", status;
   `;
   const { rows } = await exec(sql, [deadlineId]);
+  await reminderDeliveryRepository.cancelDeliveriesForDeadline(deadlineId, client);
   return rows;
 }
 
@@ -176,6 +178,12 @@ async function cancelPendingByDeadlineIds(deadlineIds, client) {
     RETURNING id, deadline_id AS "deadlineId", kind, send_at AS "sendAt", status;
   `;
   const { rows } = await client.query(sql, [deadlineIds]);
+  // M34-L-02: cancel deliveries ONLY for the exact reminders that were cancelled
+  // in this preference reschedule — never cancel pending retries of already-sent reminders.
+  const cancelledIds = rows.map((r) => r.id);
+  if (cancelledIds.length > 0) {
+    await reminderDeliveryRepository.cancelDeliveriesForReminderIds(cancelledIds, client);
+  }
   return rows;
 }
 

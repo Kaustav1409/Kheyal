@@ -1,9 +1,14 @@
-const { query } = require('../config/db');
+const { query, getClient } = require('../config/db');
 const { webpush } = require('../config/push');
+const fcm = require('../config/fcm');
 const pushSubscriptionRepository = require('../repositories/pushSubscriptionRepository');
+const deviceTokenRepository = require('../repositories/deviceTokenRepository');
+const reminderDeliveryRepository = require('../repositories/reminderDeliveryRepository');
 
 const MAX_ATTEMPTS = 3;
 const GRACE_WINDOW_MINUTES = 15;
+const RETRY_BASE_DELAY_MS = 60 * 1000;
+const UNCONFIGURED_DEFER_MS = 5 * 60 * 1000;
 
 /**
  * Generates clear, helpful English notification copy consistent with the mobile UI (M3 Decision 1).
@@ -144,34 +149,109 @@ async function claimDueReminders(limit = 50, graceMinutes = GRACE_WINDOW_MINUTES
 }
 
 /**
- * Sends web push notifications for a claimed reminder row.
+ * Atomically fans out a claimed reminder into per-destination `reminder_deliveries`
+ * rows and marks the parent reminder `sent` inside one PostgreSQL transaction
+ * (`BEGIN … COMMIT`, M34-M-01) so a partial crash can never leave `reminders.status`
+ * stuck in `processing` with committed deliveries or vice versa.
  */
-async function processClaimedReminder(claimedReminder) {
-  const deadline = {
-    id: claimedReminder.deadline_id,
-    title: claimedReminder.title,
-    subject: claimedReminder.subject,
-    effort_hours: claimedReminder.effort_hours,
-  };
+async function fanOutReminder(claimedReminder) {
+  const client = await getClient();
+  try {
+    await client.query('BEGIN;');
 
-  const payload = formatNotification(claimedReminder, deadline);
-  const payloadString = JSON.stringify(payload);
-
-  const subscriptions = await pushSubscriptionRepository.findByUserId(claimedReminder.user_id);
-
-  if (subscriptions.length === 0) {
-    // No active browser subscriptions registered: mark delivered/skipped gracefully
-    await query(
-      `UPDATE reminders SET status = 'sent', sent_at = NOW(), error_details = 'No active push subscriptions registered' WHERE id = $1;`,
-      [claimedReminder.id]
+    const subscriptions = await pushSubscriptionRepository.findByUserId(
+      claimedReminder.user_id,
+      client
     );
-    return { success: true, deliveredDevices: 0 };
+    const deviceTokens = await deviceTokenRepository.findByUserId(
+      claimedReminder.user_id,
+      client
+    );
+
+    const destinations = [
+      ...subscriptions.map((sub) => ({ channel: 'web', destinationId: sub.id })),
+      ...deviceTokens.map((dev) => ({ channel: 'fcm', destinationId: dev.id })),
+    ];
+
+    const createdDeliveries = await reminderDeliveryRepository.createPendingDeliveries(
+      claimedReminder.id,
+      destinations,
+      client
+    );
+
+    // In-app Notification Centre visibility is decoupled from external push success.
+    const note =
+      destinations.length === 0 ? 'No active push subscriptions registered' : null;
+    await client.query(
+      `UPDATE reminders SET status = 'sent', sent_at = COALESCE(sent_at, NOW()), error_details = $2 WHERE id = $1;`,
+      [claimedReminder.id, note]
+    );
+
+    await client.query('COMMIT;');
+
+    return {
+      reminderId: claimedReminder.id,
+      totalDestinations: destinations.length,
+      createdDeliveriesCount: createdDeliveries.length,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK;');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+function computeNextRetryAt(attempts) {
+  const delayMs = RETRY_BASE_DELAY_MS * Math.max(1, attempts);
+  return new Date(Date.now() + delayMs);
+}
+
+/**
+ * Processes a single claimed `reminder_deliveries` row independently.
+ *
+ * Verifies destination ownership before dispatch, applies per-destination
+ * retry backoff (MAX_ATTEMPTS = 3), prunes only confirmed permanent invalid
+ * destinations, and defers FCM deliveries without burning retries when
+ * Firebase is unconfigured.
+ */
+async function processDelivery(delivery) {
+  const expectedAttempts = delivery.attempts;
+
+  if (delivery.deadlineStatus !== 'active' || delivery.reminderStatus === 'cancelled') {
+    await reminderDeliveryRepository.markCancelled(delivery.id, {
+      errorCode: 'reminder/cancelled',
+      errorMessage: 'Parent deadline or reminder is no longer active',
+      expectedAttempts,
+    });
+    return { status: 'cancelled', channel: delivery.channel };
   }
 
-  let deliveredDevices = 0;
-  let lastError = null;
+  const deadline = {
+    id: delivery.deadlineId,
+    title: delivery.title,
+    subject: delivery.subject,
+    effort_hours: delivery.effortHours,
+  };
+  const payload = formatNotification(
+    { kind: delivery.kind, deadline_id: delivery.deadlineId },
+    deadline
+  );
 
-  for (const sub of subscriptions) {
+  if (delivery.channel === 'web') {
+    const sub = await pushSubscriptionRepository.findByIdAndUser({
+      id: delivery.destinationId,
+      userId: delivery.userId,
+    });
+    if (!sub) {
+      await reminderDeliveryRepository.markCancelled(delivery.id, {
+        errorCode: 'destination/removed',
+        errorMessage: 'Web push subscription is no longer registered for this user',
+        expectedAttempts,
+      });
+      return { status: 'cancelled', channel: 'web' };
+    }
+
     try {
       await webpush.sendNotification(
         {
@@ -181,61 +261,263 @@ async function processClaimedReminder(claimedReminder) {
             auth: sub.auth,
           },
         },
-        payloadString
+        JSON.stringify(payload)
       );
-      deliveredDevices++;
+      await reminderDeliveryRepository.markDelivered(delivery.id, { expectedAttempts });
+      return { status: 'delivered', channel: 'web' };
     } catch (err) {
-      lastError = err;
-      // If subscription has expired or is unsubscribed (404/410), prune it from database!
-      if (err.statusCode === 404 || err.statusCode === 410) {
+      const statusCode = err && err.statusCode ? err.statusCode : null;
+      const errorMessage = err && err.message ? err.message : 'Web push dispatch failed';
+
+      if (statusCode === 404 || statusCode === 410) {
+        await reminderDeliveryRepository.markFailed(delivery.id, {
+          errorCode: `webpush/${statusCode}`,
+          errorMessage,
+          expectedAttempts,
+        });
         await pushSubscriptionRepository.deleteByEndpoint(sub.endpoint);
+        return { status: 'failed', channel: 'web', pruned: true };
       }
+
+      if (delivery.attempts >= MAX_ATTEMPTS) {
+        await reminderDeliveryRepository.markFailed(delivery.id, {
+          errorCode: statusCode ? `webpush/${statusCode}` : 'webpush/error',
+          errorMessage,
+          expectedAttempts,
+        });
+        return { status: 'failed', channel: 'web', exhausted: true };
+      }
+
+      await reminderDeliveryRepository.scheduleRetry(
+        delivery.id,
+        computeNextRetryAt(delivery.attempts),
+        {
+          errorCode: statusCode ? `webpush/${statusCode}` : 'webpush/error',
+          errorMessage,
+          expectedAttempts,
+        }
+      );
+      return { status: 'retry', channel: 'web' };
     }
   }
 
-  if (deliveredDevices > 0) {
-    await query(`UPDATE reminders SET status = 'sent', sent_at = NOW(), error_details = NULL WHERE id = $1;`, [
-      claimedReminder.id,
-    ]);
-    return { success: true, deliveredDevices };
+  if (delivery.channel === 'fcm') {
+    const device = await deviceTokenRepository.findByIdAndUser({
+      id: delivery.destinationId,
+      userId: delivery.userId,
+    });
+    if (!device) {
+      await reminderDeliveryRepository.markCancelled(delivery.id, {
+        errorCode: 'destination/removed',
+        errorMessage: 'FCM device token is no longer registered for this user',
+        expectedAttempts,
+      });
+      return { status: 'cancelled', channel: 'fcm' };
+    }
+
+    if (!fcm.isConfigured()) {
+      await reminderDeliveryRepository.deferUnconfigured(
+        delivery.id,
+        new Date(Date.now() + UNCONFIGURED_DEFER_MS),
+        { expectedAttempts }
+      );
+      return { status: 'deferred', channel: 'fcm', unconfigured: true };
+    }
+
+    const fcmData = {
+      reminderId: String(delivery.reminderId),
+      deadlineId: String(delivery.deadlineId),
+      kind: String(delivery.kind),
+      route: '/notifications',
+    };
+
+    try {
+      const result = await fcm.sendToToken({
+        token: device.fcmToken,
+        title: payload.title,
+        body: payload.body,
+        data: fcmData,
+      });
+
+      if (result.ok) {
+        await reminderDeliveryRepository.markDelivered(delivery.id, { expectedAttempts });
+        return { status: 'delivered', channel: 'fcm' };
+      }
+
+      if (result.unconfigured) {
+        await reminderDeliveryRepository.deferUnconfigured(
+          delivery.id,
+          new Date(Date.now() + UNCONFIGURED_DEFER_MS),
+          { expectedAttempts }
+        );
+        return { status: 'deferred', channel: 'fcm', unconfigured: true };
+      }
+
+      if (result.invalidToken) {
+        await reminderDeliveryRepository.markFailed(delivery.id, {
+          errorCode: result.errorCode,
+          errorMessage: result.message,
+          expectedAttempts,
+        });
+        await deviceTokenRepository.deleteByToken(device.fcmToken);
+        return { status: 'failed', channel: 'fcm', pruned: true };
+      }
+
+      if (delivery.attempts >= MAX_ATTEMPTS) {
+        await reminderDeliveryRepository.markFailed(delivery.id, {
+          errorCode: result.errorCode,
+          errorMessage: result.message,
+          expectedAttempts,
+        });
+        return { status: 'failed', channel: 'fcm', exhausted: true };
+      }
+
+      await reminderDeliveryRepository.scheduleRetry(
+        delivery.id,
+        computeNextRetryAt(delivery.attempts),
+        {
+          errorCode: result.errorCode,
+          errorMessage: result.message,
+          expectedAttempts,
+        }
+      );
+      return { status: 'retry', channel: 'fcm' };
+    } catch (err) {
+      const errorMessage = err && err.message ? err.message : 'FCM dispatch failed';
+      if (delivery.attempts >= MAX_ATTEMPTS) {
+        await reminderDeliveryRepository.markFailed(delivery.id, {
+          errorCode: 'fcm/exception',
+          errorMessage,
+          expectedAttempts,
+        });
+        return { status: 'failed', channel: 'fcm', exhausted: true };
+      }
+
+      await reminderDeliveryRepository.scheduleRetry(
+        delivery.id,
+        computeNextRetryAt(delivery.attempts),
+        {
+          errorCode: 'fcm/exception',
+          errorMessage,
+          expectedAttempts,
+        }
+      );
+      return { status: 'retry', channel: 'fcm' };
+    }
   }
 
-  // If all devices failed: check retry threshold
-  if (claimedReminder.attempts >= MAX_ATTEMPTS) {
-    await query(
-      `UPDATE reminders SET status = 'failed', error_details = $2 WHERE id = $1;`,
-      [claimedReminder.id, lastError ? lastError.message : 'All push dispatches failed']
-    );
-    return { success: false, failedPermanently: true };
-  }
-
-  // Reset to pending for retry
-  await query(
-    `UPDATE reminders SET status = 'pending', error_details = $2 WHERE id = $1;`,
-    [claimedReminder.id, `Attempt ${claimedReminder.attempts} failed: ${lastError ? lastError.message : 'Unknown'}`]
-  );
-  return { success: false, retryScheduled: true };
+  await reminderDeliveryRepository.markFailed(delivery.id, {
+    errorCode: 'delivery/unknown-channel',
+    errorMessage: `Unsupported delivery channel: ${delivery.channel}`,
+    expectedAttempts,
+  });
+  return { status: 'failed', channel: delivery.channel };
 }
 
 /**
- * Runs one worker execution cycle.
+ * Claims and processes due per-destination delivery rows independently.
  */
-async function runReminderTick() {
-  const expiredCount = await expireMissedReminders();
-  const claimed = await claimDueReminders();
+async function processDueDeliveries(
+  limit = 50,
+  { reminderId = null, leaseSeconds = reminderDeliveryRepository.DEFAULT_LEASE_SECONDS } = {}
+) {
+  const claimed = await reminderDeliveryRepository.claimDueDeliveries(limit, {
+    reminderId,
+    leaseSeconds,
+  });
 
-  let sentCount = 0;
-  for (const reminder of claimed) {
-    const res = await processClaimedReminder(reminder);
-    if (res.success) {
-      sentCount++;
+  let webDelivered = 0;
+  let mobileDelivered = 0;
+  let retried = 0;
+  let failed = 0;
+  let deferred = 0;
+  let cancelled = 0;
+
+  for (const delivery of claimed) {
+    const outcome = await processDelivery(delivery);
+    if (outcome.status === 'delivered') {
+      if (outcome.channel === 'web') webDelivered++;
+      if (outcome.channel === 'fcm') mobileDelivered++;
+    } else if (outcome.status === 'retry') {
+      retried++;
+    } else if (outcome.status === 'failed') {
+      failed++;
+    } else if (outcome.status === 'deferred') {
+      deferred++;
+    } else if (outcome.status === 'cancelled') {
+      cancelled++;
     }
   }
 
   return {
+    claimedDeliveries: claimed.length,
+    deliveredDevices: webDelivered + mobileDelivered,
+    webDelivered,
+    mobileDelivered,
+    retried,
+    failed,
+    deferred,
+    cancelled,
+  };
+}
+
+/**
+ * Fans out a claimed reminder and immediately processes its newly created
+ * destination deliveries so callers get both in-app availability and immediate
+ * first-attempt external dispatch.
+ */
+async function processClaimedReminder(claimedReminder) {
+  const fanOut = await fanOutReminder(claimedReminder);
+  if (fanOut.totalDestinations === 0) {
+    return {
+      success: true,
+      noDestinations: true,
+      deliveredDevices: 0,
+      webDelivered: 0,
+      mobileDelivered: 0,
+      retried: 0,
+      failed: 0,
+      deferred: 0,
+    };
+  }
+
+  const deliverySummary = await processDueDeliveries(100, {
+    reminderId: claimedReminder.id,
+  });
+
+  return {
+    success: true,
+    ...deliverySummary,
+    unconfigured: deliverySummary.deferred > 0 && deliverySummary.deliveredDevices === 0,
+  };
+}
+
+/**
+ * Runs one full worker execution cycle:
+ * 1. Expire missed reminders outside grace window.
+ * 2. Recover expired processing delivery leases from crashed workers.
+ * 3. Claim due reminders and fan out per-destination delivery rows.
+ * 4. Claim and dispatch due pending deliveries (new + retrying + recovered).
+ */
+async function runReminderTick() {
+  const expiredCount = await expireMissedReminders();
+  const leaseRecovery = await reminderDeliveryRepository.recoverExpiredProcessingClaims(
+    MAX_ATTEMPTS
+  );
+  const claimedReminders = await claimDueReminders();
+
+  for (const reminder of claimedReminders) {
+    await fanOutReminder(reminder);
+  }
+
+  const deliverySummary = await processDueDeliveries();
+
+  return {
     expiredCount,
-    claimedCount: claimed.length,
-    sentCount,
+    claimedCount: claimedReminders.length,
+    sentCount: claimedReminders.length,
+    leaseRecovery,
+    ...deliverySummary,
   };
 }
 
@@ -243,6 +525,9 @@ module.exports = {
   formatNotification,
   expireMissedReminders,
   claimDueReminders,
+  fanOutReminder,
+  processDelivery,
+  processDueDeliveries,
   processClaimedReminder,
   runReminderTick,
   MAX_ATTEMPTS,
