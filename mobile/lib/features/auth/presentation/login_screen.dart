@@ -8,6 +8,7 @@ import '../../../core/widgets/kheyal_button.dart';
 import '../../../core/widgets/kheyal_error_banner.dart';
 import '../../../core/widgets/kheyal_text_field.dart';
 import '../providers/auth_controller.dart';
+import '../providers/password_recovery_controller.dart';
 import 'widgets/google_placeholder_button.dart';
 
 /// Stitch `03. Login (Refined)` (`4b78200ff5474ada8b232f3dc613150b`) and inline
@@ -63,17 +64,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
   }
 
-  void _showForgotPasswordNotice() {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Password recovery is scheduled for Milestone M3.',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  void _goToForgotPassword() {
+    ref.read(authControllerProvider.notifier).clearError();
+    ref.read(passwordRecoveryControllerProvider.notifier).resetFlow();
+    context.go(RoutePaths.forgotPassword);
   }
 
   void _goToSignup() {
@@ -221,8 +215,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                     TextButton(
-                      onPressed:
-                          isSubmitting ? null : _showForgotPasswordNotice,
+                      onPressed: isSubmitting ? null : _goToForgotPassword,
                       style: TextButton.styleFrom(
                         foregroundColor: KheyalColors.primaryContainer,
                       ),

@@ -682,4 +682,107 @@ void main() {
       expect(find.byType(NotificationCentreScreen), findsNothing);
     });
   });
+
+  group('M3.5.4 password recovery route redirects', () {
+    const unauthDone = AuthState(
+      status: AuthStatus.unauthenticated,
+      onboardingCompleted: true,
+    );
+    const unauthBeforeOnboarding = AuthState(
+      status: AuthStatus.unauthenticated,
+      onboardingCompleted: false,
+    );
+    final authState = AuthState(
+      status: AuthStatus.authenticated,
+      onboardingCompleted: true,
+      user: UserModel(
+        id: 'u-recovery',
+        email: 'student@college.edu',
+        timezone: 'Asia/Kolkata',
+        createdAt: DateTime.utc(2026, 12, 17),
+      ),
+    );
+
+    test('allows /forgot-password when unauthenticated and redirects to /home when authenticated', () {
+      expect(
+        resolveAuthRedirect(
+          authState: unauthDone,
+          currentLocation: RoutePaths.forgotPassword,
+        ),
+        isNull,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: unauthBeforeOnboarding,
+          currentLocation: RoutePaths.forgotPassword,
+        ),
+        isNull,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: authState,
+          currentLocation: RoutePaths.forgotPassword,
+        ),
+        RoutePaths.home,
+      );
+    });
+
+    test('guards /verify-reset-otp and /reset-password behind prerequisite recovery state', () {
+      // Missing prerequisite state -> safe redirect to /forgot-password
+      expect(
+        resolveAuthRedirect(
+          authState: unauthDone,
+          currentLocation: RoutePaths.verifyResetOtp,
+          hasRecoveryEmail: false,
+        ),
+        RoutePaths.forgotPassword,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: unauthDone,
+          currentLocation: RoutePaths.resetPassword,
+          hasResetToken: false,
+        ),
+        RoutePaths.forgotPassword,
+      );
+
+      // Prerequisite state present -> allowed while unauthenticated
+      expect(
+        resolveAuthRedirect(
+          authState: unauthDone,
+          currentLocation: RoutePaths.verifyResetOtp,
+          hasRecoveryEmail: true,
+        ),
+        isNull,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: unauthDone,
+          currentLocation: RoutePaths.resetPassword,
+          hasRecoveryEmail: true,
+          hasResetToken: true,
+        ),
+        isNull,
+      );
+
+      // Authenticated user always redirected to /home
+      expect(
+        resolveAuthRedirect(
+          authState: authState,
+          currentLocation: RoutePaths.verifyResetOtp,
+          hasRecoveryEmail: true,
+        ),
+        RoutePaths.home,
+      );
+      expect(
+        resolveAuthRedirect(
+          authState: authState,
+          currentLocation: RoutePaths.resetPassword,
+          hasRecoveryEmail: true,
+          hasResetToken: true,
+        ),
+        RoutePaths.home,
+      );
+    });
+  });
 }

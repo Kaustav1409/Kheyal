@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/forgot_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
+import '../../features/auth/presentation/reset_password_screen.dart';
 import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/auth/presentation/splash_screen.dart';
+import '../../features/auth/presentation/verify_reset_otp_screen.dart';
 import '../../features/auth/providers/auth_controller.dart';
+import '../../features/auth/providers/password_recovery_controller.dart';
 import '../../features/dashboard/presentation/home_shell_screen.dart';
 import '../../features/deadlines/presentation/smart_capture_screen.dart';
 import '../../features/notifications/presentation/notification_centre_screen.dart';
@@ -74,11 +78,16 @@ String? resolveAuthRedirect({
   required AuthState authState,
   required String currentLocation,
   bool splashMinDurationElapsed = true,
+  bool hasRecoveryEmail = false,
+  bool hasResetToken = false,
 }) {
   final isSplash = currentLocation == RoutePaths.splash;
   final isOnboarding = currentLocation == RoutePaths.onboarding;
-  final isAuthRoute =
-      currentLocation == RoutePaths.login || currentLocation == RoutePaths.signup;
+  final isAuthRoute = currentLocation == RoutePaths.login ||
+      currentLocation == RoutePaths.signup ||
+      currentLocation == RoutePaths.forgotPassword ||
+      currentLocation == RoutePaths.verifyResetOtp ||
+      currentLocation == RoutePaths.resetPassword;
 
   if (authState.status == AuthStatus.initial ||
       authState.status == AuthStatus.bootstrapError) {
@@ -94,6 +103,15 @@ String? resolveAuthRedirect({
       return RoutePaths.home;
     }
     return null;
+  }
+
+  // Unauthenticated recovery prerequisite guards (never allow direct access
+  // to OTP verification without an email or password reset without a token).
+  if (currentLocation == RoutePaths.verifyResetOtp && !hasRecoveryEmail) {
+    return RoutePaths.forgotPassword;
+  }
+  if (currentLocation == RoutePaths.resetPassword && !hasResetToken) {
+    return RoutePaths.forgotPassword;
   }
 
   // Unauthenticated
@@ -116,10 +134,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
       final splashElapsed = ref.read(splashMinDurationElapsedProvider);
+      final recoveryState = ref.read(passwordRecoveryControllerProvider);
       return resolveAuthRedirect(
         authState: authState,
         currentLocation: state.matchedLocation,
         splashMinDurationElapsed: splashElapsed,
+        hasRecoveryEmail: recoveryState.hasEmail,
+        hasResetToken: recoveryState.hasResetToken,
       );
     },
     routes: [
@@ -138,6 +159,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.signup,
         builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.forgotPassword,
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.verifyResetOtp,
+        builder: (context, state) => const VerifyResetOtpScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.resetPassword,
+        builder: (context, state) => const ResetPasswordScreen(),
       ),
       GoRoute(
         path: RoutePaths.home,

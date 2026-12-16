@@ -6,6 +6,9 @@ class RoutePaths {
   static const String onboarding = '/onboarding';
   static const String login = '/login';
   static const String signup = '/signup';
+  static const String forgotPassword = '/forgot-password';
+  static const String verifyResetOtp = '/verify-reset-otp';
+  static const String resetPassword = '/reset-password';
   static const String home = '/home';
   static const String capture = '/capture';
   static const String notifications = '/notifications';
