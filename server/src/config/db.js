@@ -46,6 +46,29 @@ async function getClient() {
   return await pool.connect();
 }
 
+/**
+ * Runs an async callback inside a PostgreSQL transaction using a dedicated client.
+ * Always commits on success, rolls back on error, and releases the client.
+ */
+async function withTransaction(callback) {
+  const client = await getClient();
+  try {
+    await client.query('BEGIN;');
+    const result = await callback(client);
+    await client.query('COMMIT;');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK;');
+    } catch (_) {
+      // Preserve original error if rollback also fails
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 async function close() {
   await pool.end();
 }
@@ -54,5 +77,6 @@ module.exports = {
   pool,
   query,
   getClient,
+  withTransaction,
   close,
 };

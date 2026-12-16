@@ -55,14 +55,15 @@ async function revoke(sessionId) {
   return rows[0] || null;
 }
 
-async function revokeAllForUser(userId) {
+async function revokeAllForUser(userId, client = null) {
+  const exec = client ? client.query.bind(client) : query;
   const sql = `
     UPDATE sessions
     SET revoked_at = NOW()
     WHERE user_id = $1 AND revoked_at IS NULL
     RETURNING id;
   `;
-  const { rows } = await query(sql, [userId]);
+  const { rows } = await exec(sql, [userId]);
   return rows;
 }
 

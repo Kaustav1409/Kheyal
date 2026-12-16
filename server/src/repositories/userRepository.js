@@ -147,6 +147,18 @@ async function updateTimezone(id, timezone) {
   return rows[0] || null;
 }
 
+async function updatePasswordHash(id, passwordHash, client = null) {
+  const exec = client ? client.query.bind(client) : query;
+  const sql = `
+    UPDATE users
+    SET password_hash = $2, updated_at = NOW()
+    WHERE id = $1
+    RETURNING id, email, updated_at;
+  `;
+  const { rows } = await exec(sql, [id, passwordHash]);
+  return rows[0] || null;
+}
+
 module.exports = {
   findByEmail,
   findById,
@@ -156,6 +168,7 @@ module.exports = {
   updatePreferences,
   create,
   updateTimezone,
+  updatePasswordHash,
   formatTimeHHMM,
 };
 
