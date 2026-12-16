@@ -422,5 +422,67 @@ describe('Stage M3.5.1: Migration 011, OTP Cryptography & Password Reset OTP Rep
       const successes = [c1, c2].filter(Boolean);
       expect(successes).toHaveLength(1);
     });
+
+    it('enforces atomic resend cooldown under concurrent createOtpRecordWithCooldown calls without invalidating the winner', async () => {
+      const salt1 = otpCrypto.generateSalt();
+      const salt2 = otpCrypto.generateSalt();
+      const hash1 = otpCrypto.computeOtpHash('111222', salt1);
+      const hash2 = otpCrypto.computeOtpHash('333444', salt2);
+
+      const [r1, r2] = await Promise.all([
+        otpRepository.createOtpRecordWithCooldown({
+          userId: userAId,
+          otpSalt: salt1,
+          otpHash: hash1,
+          cooldownMs: 60 * 1000,
+        }),
+        otpRepository.createOtpRecordWithCooldown({
+          userId: userAId,
+          otpSalt: salt2,
+          otpHash: hash2,
+          cooldownMs: 60 * 1000,
+        }),
+      ]);
+
+      const createdResults = [r1, r2].filter((r) => r.created);
+      const cooledResults = [r1, r2].filter((r) => !r.created && r.cooldownActive);
+      expect(createdResults).toHaveLength(1);
+      expect(cooledResults).toHaveLength(1);
+      expect(cooledResults[0].record).toBeNull();
+
+      // Only 1 active OTP row exists and the winning OTP was NOT invalidated
+      const { rows } = await query(
+        'SELECT id, used_at FROM password_reset_otps WHERE user_id = $1;',
+        [userAId]
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].id).toBe(createdResults[0].record.id);
+      expect(rows[0].used_at).toBeNull();
+
+      // Once created_at is older than cooldownMs, a new OTP is issued and the old one is invalidated
+      await query(
+        `UPDATE password_reset_otps
+         SET created_at = NOW() - INTERVAL '65 seconds'
+         WHERE id = $1;`,
+        [createdResults[0].record.id]
+      );
+
+      const salt3 = otpCrypto.generateSalt();
+      const afterCooldown = await otpRepository.createOtpRecordWithCooldown({
+        userId: userAId,
+        otpSalt: salt3,
+        otpHash: otpCrypto.computeOtpHash('555666', salt3),
+        cooldownMs: 60 * 1000,
+      });
+      expect(afterCooldown.created).toBe(true);
+      expect(afterCooldown.cooldownActive).toBe(false);
+      expect(afterCooldown.record.id).not.toBe(createdResults[0].record.id);
+
+      const { rows: oldRows } = await query(
+        'SELECT used_at FROM password_reset_otps WHERE id = $1;',
+        [createdResults[0].record.id]
+      );
+      expect(oldRows[0].used_at).not.toBeNull();
+    });
   });
 });

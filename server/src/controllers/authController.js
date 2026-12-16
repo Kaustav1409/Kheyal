@@ -1,4 +1,5 @@
 const authService = require('../services/authService');
+const passwordRecoveryService = require('../services/passwordRecoveryService');
 const { SESSION_COOKIE_NAME } = require('../middleware/auth');
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -127,11 +128,49 @@ async function logout(req, res, next) {
   }
 }
 
+async function forgotPassword(req, res, next) {
+  try {
+    const { email } = req.body;
+    const result = await passwordRecoveryService.requestPasswordReset({ email });
+    return res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function verifyResetOtp(req, res, next) {
+  try {
+    const { email, otp } = req.body;
+    const { resetToken, expiresAt } = await passwordRecoveryService.verifyResetOtp({ email, otp });
+    setNoStoreHeaders(res);
+    return res.status(200).json({
+      resetToken,
+      expiresAt,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function resetPassword(req, res, next) {
+  try {
+    const { resetToken, password } = req.body;
+    const result = await passwordRecoveryService.resetPassword({ resetToken, password });
+    setNoStoreHeaders(res);
+    return res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   signup,
   login,
   googleAuth,
   getMe,
   logout,
+  forgotPassword,
+  verifyResetOtp,
+  resetPassword,
 };
 

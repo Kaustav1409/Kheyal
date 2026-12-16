@@ -53,9 +53,44 @@ const googleAuthSchema = z.object({
     .min(1, 'Google ID token is required'),
 });
 
+const forgotPasswordSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .email('Invalid email address')
+    .max(255)
+    .transform((val) => val.toLowerCase().trim()),
+});
+
+const verifyResetOtpSchema = z.object({
+  email: z
+    .string({ required_error: 'Email is required' })
+    .email('Invalid email address')
+    .max(255)
+    .transform((val) => val.toLowerCase().trim()),
+  otp: z
+    .string({ required_error: 'Verification code is required' })
+    .trim()
+    .regex(/^\d{6}$/, 'Verification code must be a 6-digit number'),
+});
+
+const resetPasswordSchema = z.object({
+  resetToken: z
+    .string({ required_error: 'Reset token is required' })
+    .trim()
+    .min(32, 'Invalid reset token')
+    .max(128, 'Invalid reset token'),
+  password: z
+    .string({ required_error: 'Password is required' })
+    .min(8, 'Password must be at least 8 characters')
+    .max(100, 'Password must not exceed 100 characters'),
+});
+
 module.exports = {
   signupSchema,
   loginSchema,
   googleAuthSchema,
+  forgotPasswordSchema,
+  verifyResetOtpSchema,
+  resetPasswordSchema,
 };
 

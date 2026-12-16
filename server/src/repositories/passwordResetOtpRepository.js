@@ -20,19 +20,45 @@ async function invalidatePreviousOtps(userId, client = null) {
   return rows;
 }
 
-async function createOtpRecord(
+async function createOtpRecordWithCooldown(
   {
     userId,
     otpSalt,
     otpHash,
+    cooldownMs = 0,
     expiresAt = new Date(Date.now() + OTP_TTL_MS),
     maxAttempts = OTP_MAX_ATTEMPTS,
   },
   client = null
 ) {
   const execute = async (txClient) => {
-    // Serialize OTP issuance per user to prevent concurrent active OTPs
-    await txClient.query('SELECT id FROM users WHERE id = $1 FOR UPDATE;', [userId]);
+    // Serialize OTP issuance per user to prevent concurrent active OTPs and resend-cooldown races
+    const { rows: userRows } = await txClient.query(
+      'SELECT id FROM users WHERE id = $1 FOR UPDATE;',
+      [userId]
+    );
+    if (!userRows[0]) {
+      return { created: false, cooldownActive: false, record: null };
+    }
+
+    if (cooldownMs > 0) {
+      const cooldownSql = `
+        SELECT id, created_at
+        FROM password_reset_otps
+        WHERE user_id = $1
+          AND used_at IS NULL
+          AND expires_at > NOW()
+          AND attempts < max_attempts
+          AND created_at > NOW() - ($2 * INTERVAL '1 millisecond')
+        ORDER BY created_at DESC
+        LIMIT 1;
+      `;
+      const { rows: recentRows } = await txClient.query(cooldownSql, [userId, cooldownMs]);
+      if (recentRows[0]) {
+        return { created: false, cooldownActive: true, record: null };
+      }
+    }
+
     await invalidatePreviousOtps(userId, txClient);
 
     const sql = `
@@ -51,13 +77,18 @@ async function createOtpRecord(
       maxAttempts,
       expiresAt,
     ]);
-    return rows[0];
+    return { created: true, cooldownActive: false, record: rows[0] };
   };
 
   if (client) {
     return execute(client);
   }
   return withTransaction(execute);
+}
+
+async function createOtpRecord(params, client = null) {
+  const result = await createOtpRecordWithCooldown({ ...params, cooldownMs: 0 }, client);
+  return result.record;
 }
 
 async function findActiveOtpForUser(userId, client = null) {
@@ -256,6 +287,7 @@ async function cleanupExpiredRecords({ olderThanHours = 24 } = {}, client = null
 module.exports = {
   invalidatePreviousOtps,
   createOtpRecord,
+  createOtpRecordWithCooldown,
   findActiveOtpForUser,
   incrementFailedAttempts,
   consumeOtpAndCreateResetToken,
