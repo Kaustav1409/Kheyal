@@ -20,6 +20,7 @@
     "firebase-admin": "^14.6.0",
     "google-auth-library": "^9.15.0",
     "node-cron": "^3.0.3",
+    "nodemailer": "^10.6.7",
     "pg": "^8.13.1",
     "web-push": "^3.6.7",
     "zod": "^3.23.8"
