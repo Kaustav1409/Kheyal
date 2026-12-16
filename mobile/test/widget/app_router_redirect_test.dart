@@ -16,6 +16,24 @@ import 'package:kheyal_mobile/features/dashboard/presentation/home_shell_screen.
 import 'package:kheyal_mobile/features/deadlines/data/deadline_model.dart';
 import 'package:kheyal_mobile/features/deadlines/data/deadline_repository.dart';
 import 'package:kheyal_mobile/features/deadlines/providers/deadlines_providers.dart';
+import 'package:kheyal_mobile/features/notifications/data/reminder_feed_model.dart';
+import 'package:kheyal_mobile/features/notifications/data/reminders_repository.dart';
+import 'package:kheyal_mobile/features/notifications/presentation/notification_centre_screen.dart';
+import 'package:kheyal_mobile/features/notifications/providers/push_providers.dart';
+import 'package:kheyal_mobile/features/notifications/providers/reminders_providers.dart';
+
+class _RouterEmptyRemindersRepository implements RemindersRepository {
+  @override
+  Future<RemindersFeedResponse> getFeed({
+    int limit = 50,
+    bool unreadOnly = false,
+  }) async =>
+      const RemindersFeedResponse(reminders: [], unreadCount: 0);
+
+  @override
+  Future<DateTime> markOpened(String reminderId) async =>
+      DateTime.utc(2026, 12, 12);
+}
 
 class _RouterEmptyDeadlineRepository implements DeadlineRepository {
   @override
@@ -609,6 +627,59 @@ void main() {
 
       expect(find.byType(HomeShellScreen), findsOneWidget);
       expect(repo.getMeCalls, 1);
+    });
+
+    testWidgets('M34C-H-02: waits for 3-second splash completion before consuming cold-start notification route exactly once', (tester) async {
+      final storage = _RouterFakeTokenStorage(token: 'valid_token', onboarding: true);
+      final repo = _RouterFakeAuthRepository();
+      final container = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(repo),
+          deadlineRepositoryProvider
+              .overrideWithValue(_RouterEmptyDeadlineRepository()),
+          remindersRepositoryProvider
+              .overrideWithValue(_RouterEmptyRemindersRepository()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const KheyalApp(useGoogleFonts: false),
+        ),
+      );
+
+      await tester.pump();
+      // Simulate cold-start initial notification route arriving while splash is still active (< 3s).
+      await tester.pump(const Duration(milliseconds: 500));
+      container
+          .read(pendingNotificationRouteProvider.notifier)
+          .setRoute(RoutePaths.notifications);
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Still on SplashScreen; route MUST NOT be consumed or dropped yet.
+      expect(find.byType(SplashScreen), findsOneWidget);
+      expect(find.byType(NotificationCentreScreen), findsNothing);
+      expect(
+        container.read(pendingNotificationRouteProvider),
+        RoutePaths.notifications,
+      );
+
+      // Complete the remaining 2s of the 3-second splash gate.
+      await tester.pump(const Duration(milliseconds: 2100));
+      await tester.pumpAndSettle();
+
+      // Now navigated to NotificationCentreScreen exactly once and pending route cleared.
+      expect(find.byType(NotificationCentreScreen), findsOneWidget);
+      expect(container.read(pendingNotificationRouteProvider), isNull);
+
+      // Navigating back returns to HomeShellScreen (not a duplicate NotificationCentreScreen).
+      container.read(appRouterProvider).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(HomeShellScreen), findsOneWidget);
+      expect(find.byType(NotificationCentreScreen), findsNothing);
     });
   });
 }

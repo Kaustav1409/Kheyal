@@ -158,6 +158,13 @@ class PushNotificationController extends Notifier<PushRegistrationState> {
       },
       onNotificationTap: (route) {
         if (!_isStaleAccount(epoch, userId)) {
+          // M34C-L-01: Refresh the reminders feed so a newly delivered
+          // background notification appears immediately in Notification Centre,
+          // skipping a duplicate fetch if a load is already in flight.
+          final feedState = ref.read(remindersFeedProvider);
+          if (!feedState.isLoading) {
+            ref.read(remindersFeedProvider.notifier).refresh();
+          }
           ref.read(pendingNotificationRouteProvider.notifier).setRoute(route);
         }
       },

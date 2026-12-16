@@ -34,13 +34,19 @@ class _KheyalAppState extends ConsumerState<KheyalApp> {
 
   void _consumePendingNotificationRoute() {
     final authState = ref.read(authControllerProvider);
+    final splashElapsed = ref.read(splashMinDurationElapsedProvider);
     final pendingRoute = ref.read(pendingNotificationRouteProvider);
-    if (!authState.isAuthenticated || pendingRoute == null) return;
+    // M34C-H-02: Wait until both authentication AND the minimum splash gate
+    // have completed so GoRouter's splash->home redirect never drops the route.
+    if (!authState.isAuthenticated || !splashElapsed || pendingRoute == null) {
+      return;
+    }
 
     ref.read(pendingNotificationRouteProvider.notifier).clear();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!ref.read(authControllerProvider).isAuthenticated) return;
+      if (!ref.read(splashMinDurationElapsedProvider)) return;
       ref.read(appRouterProvider).push(pendingRoute);
     });
   }
@@ -58,6 +64,11 @@ class _KheyalAppState extends ConsumerState<KheyalApp> {
     });
     ref.listen<AuthState>(authControllerProvider, (_, next) {
       if (next.isAuthenticated) {
+        _consumePendingNotificationRoute();
+      }
+    });
+    ref.listen<bool>(splashMinDurationElapsedProvider, (_, next) {
+      if (next) {
         _consumePendingNotificationRoute();
       }
     });

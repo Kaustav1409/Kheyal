@@ -180,6 +180,7 @@ class _FakeDevicePushRepository implements DevicePushRepository {
 
 class _PushFakeRemindersRepo implements RemindersRepository {
   int getFeedCalls = 0;
+  RemindersFeedResponse response = RemindersFeedResponse.empty;
 
   @override
   Future<RemindersFeedResponse> getFeed({
@@ -187,7 +188,7 @@ class _PushFakeRemindersRepo implements RemindersRepository {
     bool unreadOnly = false,
   }) async {
     getFeedCalls++;
-    return RemindersFeedResponse.empty;
+    return response;
   }
 
   @override
@@ -207,7 +208,8 @@ void main() {
       addTearDown(service.dispose);
       final repo = _FakeDevicePushRepository(service.callLog);
 
-      final container = ProviderContainer(
+      late final ProviderContainer container;
+      container = ProviderContainer(
         overrides: [
           tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
           authRepositoryProvider.overrideWithValue(_PushFakeAuthRepository()),
@@ -238,7 +240,8 @@ void main() {
       final repo = _FakeDevicePushRepository(service.callLog);
       final remRepo = _PushFakeRemindersRepo();
 
-      final container = ProviderContainer(
+      late final ProviderContainer container;
+      container = ProviderContainer(
         overrides: [
           tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
           authRepositoryProvider.overrideWithValue(_PushFakeAuthRepository()),
@@ -288,7 +291,8 @@ void main() {
       addTearDown(service.dispose);
       final repo = _FakeDevicePushRepository(service.callLog);
 
-      final container = ProviderContainer(
+      late final ProviderContainer container;
+      container = ProviderContainer(
         overrides: [
           tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
           authRepositoryProvider.overrideWithValue(_PushFakeAuthRepository()),
@@ -321,7 +325,8 @@ void main() {
       final authRepo = _PushFakeAuthRepository();
       final storage = _PushFakeTokenStorage();
 
-      final container = ProviderContainer(
+      late final ProviderContainer container;
+      container = ProviderContainer(
         overrides: [
           tokenStorageProvider.overrideWithValue(storage),
           authRepositoryProvider.overrideWithValue(authRepo),
@@ -366,7 +371,8 @@ void main() {
       final repo = _FakeDevicePushRepository(service.callLog);
       final authRepo = _PushFakeAuthRepository();
 
-      final container = ProviderContainer(
+      late final ProviderContainer container;
+      container = ProviderContainer(
         overrides: [
           tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
           authRepositoryProvider.overrideWithValue(authRepo),
@@ -394,6 +400,258 @@ void main() {
       await container.read(authControllerProvider.notifier).logout();
       await _flushMicrotasks();
       service.tokenRefreshController.add('fcm_stale_after_logout');
+      await _flushMicrotasks();
+      expect(repo.registered, isEmpty);
+    });
+
+    test('M34C-H-01: repeated initialize updates callbacks without retaining stale account closures', () async {
+      // 1. Direct verification on FirebasePushNotificationService
+      final firebaseService = FirebasePushNotificationService();
+      addTearDown(firebaseService.dispose);
+
+      final firstTaps = <String>[];
+      final secondTaps = <String>[];
+      final firstForeground = <String>[];
+      final secondForeground = <String>[];
+
+      await firebaseService.initialize(
+        onForegroundMessage: (e) => firstForeground.add(e.title),
+        onNotificationTap: firstTaps.add,
+      );
+      await firebaseService.initialize(
+        onForegroundMessage: (e) => secondForeground.add(e.title),
+        onNotificationTap: secondTaps.add,
+      );
+
+      firebaseService.debugTriggerNotificationTap(RoutePaths.notifications);
+      firebaseService.debugTriggerForegroundMessage(
+        const PushMessageEvent(
+          title: 'Due in 6h',
+          body: 'Submit report',
+          route: RoutePaths.notifications,
+        ),
+      );
+
+      expect(firstTaps, isEmpty);
+      expect(secondTaps, [RoutePaths.notifications]);
+      expect(firstForeground, isEmpty);
+      expect(secondForeground, ['Due in 6h']);
+
+      firebaseService.dispose();
+      firebaseService.debugTriggerNotificationTap(RoutePaths.notifications);
+      expect(secondTaps, [RoutePaths.notifications]);
+
+      // 2. End-to-end controller verification across Account A -> Account B switch
+      final fakeService = _FakePushService()
+        ..isAvailable = true
+        ..permissionStatus = PushPermissionStatus.authorized;
+      addTearDown(fakeService.dispose);
+      final repo = _FakeDevicePushRepository(fakeService.callLog);
+      final authRepo = _PushFakeAuthRepository();
+
+      late final ProviderContainer container;
+      container = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          pushNotificationServiceProvider.overrideWithValue(fakeService),
+          devicePushRepositoryProvider.overrideWithValue(repo),
+          remindersRepositoryProvider.overrideWithValue(_PushFakeRemindersRepo()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authControllerProvider.notifier).bootstrap();
+      container.read(pushNotificationControllerProvider);
+      await _flushMicrotasks();
+
+      // Switch to Account B in the same process
+      await container.read(authControllerProvider.notifier).logout();
+      await _flushMicrotasks();
+      authRepo.activeUser = UserModel(
+        id: 'user-b',
+        email: 'b@college.edu',
+        displayName: 'Meera',
+        timezone: 'Asia/Kolkata',
+        createdAt: DateTime.utc(2026, 12, 9),
+      );
+      await container.read(authControllerProvider.notifier).login(
+            email: 'b@college.edu',
+            password: 'Password123!',
+          );
+      container.read(pushNotificationControllerProvider);
+      await _flushMicrotasks();
+
+      // Tapping a notification under Account B must route cleanly (not dropped by Account A closure)
+      fakeService.onNotificationTapCb?.call(RoutePaths.notifications);
+      expect(
+        container.read(pendingNotificationRouteProvider),
+        RoutePaths.notifications,
+      );
+    });
+
+    test('M34C-L-01: background notification tap refreshes remindersFeedProvider immediately and ignores stale account taps', () async {
+      final service = _FakePushService()
+        ..isAvailable = true
+        ..permissionStatus = PushPermissionStatus.authorized;
+      addTearDown(service.dispose);
+      final repo = _FakeDevicePushRepository(service.callLog);
+      final remindersRepo = _PushFakeRemindersRepo();
+
+      late final ProviderContainer container;
+      container = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
+          authRepositoryProvider.overrideWithValue(_PushFakeAuthRepository()),
+          pushNotificationServiceProvider.overrideWithValue(service),
+          devicePushRepositoryProvider.overrideWithValue(repo),
+          remindersRepositoryProvider.overrideWithValue(remindersRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authControllerProvider.notifier).bootstrap();
+      container.read(pushNotificationControllerProvider);
+      await container.read(remindersFeedProvider.future);
+      await _flushMicrotasks();
+
+      expect(remindersRepo.getFeedCalls, 1);
+      expect(container.read(remindersFeedProvider).asData?.value.unreadCount, 0);
+
+      // Simulate a newly delivered reminder arriving while the app was backgrounded.
+      final now = DateTime.utc(2026, 12, 12, 20, 30);
+      remindersRepo.response = RemindersFeedResponse(
+        unreadCount: 1,
+        reminders: [
+          ReminderFeedItem(
+            id: 'rem-bg-1',
+            deadlineId: 'dl-bg-1',
+            kind: '6h',
+            status: 'sent',
+            sendAt: now,
+            sentAt: now,
+            openedAt: null,
+            title: 'Due in 6 hours: DBMS Assignment',
+            body: '6 hours left — start now to finish comfortably.',
+            deadline: ReminderDeadlineSummary(
+              id: 'dl-bg-1',
+              title: 'DBMS Assignment',
+              subject: 'DBMS',
+              dueAt: now.add(const Duration(hours: 6)),
+              hasDueTime: true,
+              status: 'active',
+            ),
+          ),
+        ],
+      );
+
+      // User taps the background notification -> feed refreshes immediately and route is queued.
+      service.onNotificationTapCb?.call(RoutePaths.notifications);
+      await _flushMicrotasks();
+
+      expect(remindersRepo.getFeedCalls, 2);
+      expect(
+        container.read(pendingNotificationRouteProvider),
+        RoutePaths.notifications,
+      );
+      final updatedFeed = container.read(remindersFeedProvider).asData?.value;
+      expect(updatedFeed?.unreadCount, 1);
+      expect(updatedFeed?.reminders.first.id, 'rem-bg-1');
+
+      // After logout, a stale tap must NOT trigger a refresh or set a route.
+      container.read(pendingNotificationRouteProvider.notifier).clear();
+      await container.read(authControllerProvider.notifier).logout();
+      await _flushMicrotasks();
+      final callsBeforeStaleTap = remindersRepo.getFeedCalls;
+      service.onNotificationTapCb?.call(RoutePaths.notifications);
+      await _flushMicrotasks();
+
+      expect(remindersRepo.getFeedCalls, callsBeforeStaleTap);
+      expect(container.read(pendingNotificationRouteProvider), isNull);
+    });
+
+    test('M34C-M-01: deleteToken awaits FCM deletion, handles failure honestly, and prevents stale token-refresh cross-account registration', () async {
+      // Test A & B: deleteToken awaits async Firebase deletion before returning true.
+      final deletionCompleter = Completer<void>();
+      var deleteInvocations = 0;
+      final realService = FirebasePushNotificationService(
+        isAvailableOverride: () => true,
+        deleteTokenOverride: () {
+          deleteInvocations++;
+          return deletionCompleter.future;
+        },
+      );
+      addTearDown(realService.dispose);
+
+      var resolved = false;
+      final deleteFuture = realService.deleteToken().then((ok) {
+        resolved = true;
+        return ok;
+      });
+      await _flushMicrotasks();
+      expect(deleteInvocations, 1);
+      expect(resolved, isFalse);
+
+      deletionCompleter.complete();
+      expect(await deleteFuture, isTrue);
+      expect(resolved, isTrue);
+
+      // Test C: Firebase deletion failure returns false and surfaces diagnostic honestly.
+      final failingService = FirebasePushNotificationService(
+        isAvailableOverride: () => true,
+        deleteTokenOverride: () async => throw Exception('FCM offline'),
+      );
+      addTearDown(failingService.dispose);
+      expect(await failingService.deleteToken(), isFalse);
+
+      // Test D: Account A token-refresh callback cannot register under Account B.
+      final fakeService = _FakePushService()
+        ..isAvailable = true
+        ..permissionStatus = PushPermissionStatus.authorized
+        ..token = 'fcm_token_user_a'
+        ..deleteTokenResult = false;
+      addTearDown(fakeService.dispose);
+      final repo = _FakeDevicePushRepository(fakeService.callLog);
+      final authRepo = _PushFakeAuthRepository();
+
+      late final ProviderContainer container;
+      container = ProviderContainer(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_PushFakeTokenStorage()),
+          authRepositoryProvider.overrideWithValue(authRepo),
+          pushNotificationServiceProvider.overrideWithValue(fakeService),
+          devicePushRepositoryProvider.overrideWithValue(repo),
+          remindersRepositoryProvider.overrideWithValue(_PushFakeRemindersRepo()),
+          beforeLogoutHookProvider.overrideWithValue(
+            () async {
+              await container
+                  .read(pushNotificationControllerProvider.notifier)
+                  .unregisterAndRotateOnLogout();
+            },
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(authControllerProvider.notifier).bootstrap();
+      container.read(pushNotificationControllerProvider);
+      await _flushMicrotasks();
+      expect(repo.registered, [(platform: 'android', token: 'fcm_token_user_a')]);
+
+      // Logout with simulated deletion failure: unregister runs, rotated=false, diagnostic set.
+      final logoutOutcome = await container
+          .read(pushNotificationControllerProvider.notifier)
+          .unregisterAndRotateOnLogout();
+      expect(logoutOutcome.unregistered, isTrue);
+      expect(logoutOutcome.rotated, isFalse);
+      expect(
+        container.read(pushNotificationControllerProvider).diagnosticMessage,
+        contains('token rotation did not complete'),
+      );
+
+      // Late token-refresh event from Account A during transition is ignored.
+      repo.registered.clear();
+      fakeService.tokenRefreshController.add('fcm_stale_from_user_a');
       await _flushMicrotasks();
       expect(repo.registered, isEmpty);
     });

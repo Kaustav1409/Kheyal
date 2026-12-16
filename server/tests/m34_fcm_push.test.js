@@ -132,12 +132,14 @@ describe('Stage M3.4a: Backend FCM, Device Token APIs & Per-Destination Reminder
     it('initializes lazily without duplicate apps, stringifies data, and classifies errors', async () => {
       const sendMock = vi.fn().mockResolvedValueOnce('projects/test/messages/123');
       const initializeAppMock = vi.fn(() => ({ name: '[DEFAULT]' }));
-      const mockAdmin = {
-        apps: [],
+      const certMock = vi.fn((sa) => sa);
+      const getMessagingMock = vi.fn(() => ({ send: sendMock }));
+      const mockSdk = {
+        getApps: vi.fn(() => []),
+        getApp: vi.fn(() => ({ name: '[DEFAULT]' })),
         initializeApp: initializeAppMock,
-        app: vi.fn(() => ({ name: '[DEFAULT]' })),
-        credential: { cert: vi.fn((sa) => sa) },
-        messaging: vi.fn(() => ({ send: sendMock })),
+        cert: certMock,
+        getMessaging: getMessagingMock,
       };
 
       process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
@@ -145,11 +147,12 @@ describe('Stage M3.4a: Backend FCM, Device Token APIs & Per-Destination Reminder
         private_key: '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n',
         client_email: 'test@kheyal-test-project.iam.gserviceaccount.com',
       });
-      fcm._setAdminForTesting(mockAdmin);
+      fcm._setAdminForTesting(mockSdk);
 
       expect(fcm.isConfigured()).toBe(true);
       expect(fcm.isConfigured()).toBe(true);
       expect(initializeAppMock).toHaveBeenCalledTimes(1);
+      expect(certMock).toHaveBeenCalledTimes(1);
 
       const okRes = await fcm.sendToToken({
         token: 'tok-valid-1',
@@ -158,6 +161,7 @@ describe('Stage M3.4a: Backend FCM, Device Token APIs & Per-Destination Reminder
         data: { reminderId: 'rem-1', deadlineId: 'dl-1', attempt: 1 },
       });
       expect(okRes).toMatchObject({ ok: true, unconfigured: false, invalidToken: false });
+      expect(getMessagingMock).toHaveBeenCalledWith({ name: '[DEFAULT]' });
       expect(sendMock).toHaveBeenCalledWith(
         expect.objectContaining({
           token: 'tok-valid-1',
@@ -194,6 +198,38 @@ describe('Stage M3.4a: Backend FCM, Device Token APIs & Per-Destination Reminder
       expect(invalidRes.ok).toBe(false);
       expect(invalidRes.invalidToken).toBe(true);
       expect(fcm.isInvalidTokenError('messaging/invalid-registration-token')).toBe(true);
+    });
+
+    it('M34C-C-01: aligns with installed firebase-admin v14 modular exports and reuses existing app', () => {
+      const firebaseApp = require('firebase-admin/app');
+      const firebaseMessaging = require('firebase-admin/messaging');
+
+      expect(typeof firebaseApp.initializeApp).toBe('function');
+      expect(typeof firebaseApp.getApps).toBe('function');
+      expect(typeof firebaseApp.getApp).toBe('function');
+      expect(typeof firebaseApp.cert).toBe('function');
+      expect(typeof firebaseMessaging.getMessaging).toBe('function');
+
+      const existingApp = { name: '[DEFAULT]' };
+      const initializeAppMock = vi.fn();
+      const getAppMock = vi.fn(() => existingApp);
+      fcm._setAdminForTesting({
+        getApps: vi.fn(() => [existingApp]),
+        getApp: getAppMock,
+        initializeApp: initializeAppMock,
+        cert: vi.fn(),
+        getMessaging: vi.fn(),
+      });
+
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+        project_id: 'kheyal-test-project',
+        private_key: '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n',
+        client_email: 'test@kheyal-test-project.iam.gserviceaccount.com',
+      });
+
+      expect(fcm.isConfigured()).toBe(true);
+      expect(getAppMock).toHaveBeenCalledTimes(1);
+      expect(initializeAppMock).not.toHaveBeenCalled();
     });
   });
 

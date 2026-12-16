@@ -84,17 +84,28 @@ Future<void> kheyalFirebaseBackgroundHandler(RemoteMessage message) async {
 class FirebasePushNotificationService implements PushNotificationService {
   FirebasePushNotificationService({
     FlutterLocalNotificationsPlugin? localNotifications,
+    this.isAvailableOverride,
+    this.deleteTokenOverride,
   }) : _localNotifications =
             localNotifications ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _localNotifications;
+  @visibleForTesting
+  final bool Function()? isAvailableOverride;
+  @visibleForTesting
+  final Future<void> Function()? deleteTokenOverride;
   bool _initialized = false;
   bool _initialMessageConsumed = false;
+  void Function(PushMessageEvent event)? _onForegroundMessage;
+  void Function(String route)? _onNotificationTap;
   StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _openedAppSub;
 
   @override
   bool get isAvailable {
+    if (isAvailableOverride != null) {
+      return isAvailableOverride!();
+    }
     try {
       return Firebase.apps.isNotEmpty;
     } catch (_) {
@@ -139,6 +150,12 @@ class FirebasePushNotificationService implements PushNotificationService {
     required void Function(PushMessageEvent event) onForegroundMessage,
     required void Function(String route) onNotificationTap,
   }) async {
+    // M34C-H-01: Always refresh callbacks so account switches never retain
+    // stale closures from an earlier authenticated session, while keeping
+    // plugin/stream listener registration strictly idempotent.
+    _onForegroundMessage = onForegroundMessage;
+    _onNotificationTap = onNotificationTap;
+
     if (_initialized || !isAvailable) return;
     _initialized = true;
 
@@ -158,7 +175,7 @@ class FirebasePushNotificationService implements PushNotificationService {
               (payload != null && payload.startsWith('/'))
                   ? payload
                   : RoutePaths.notifications;
-          onNotificationTap(route);
+          _onNotificationTap?.call(route);
         },
       );
 
@@ -206,7 +223,7 @@ class FirebasePushNotificationService implements PushNotificationService {
           // Non-fatal: still notify in-app listener so Notification Centre refreshes.
         }
 
-        onForegroundMessage(
+        _onForegroundMessage?.call(
           PushMessageEvent(
             title: title,
             body: body,
@@ -218,7 +235,7 @@ class FirebasePushNotificationService implements PushNotificationService {
       });
 
       _openedAppSub = FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        onNotificationTap(_routeFromData(message.data));
+        _onNotificationTap?.call(_routeFromData(message.data));
       });
     } catch (_) {
       // Allow re-initialization if Firebase becomes ready later.
@@ -282,7 +299,18 @@ class FirebasePushNotificationService implements PushNotificationService {
   Future<bool> deleteToken() async {
     if (!isAvailable) return false;
     try {
-      await FirebaseMessaging.instance.unregister();
+      if (deleteTokenOverride != null) {
+        await deleteTokenOverride!();
+      } else {
+        // M34C-M-01: Intentionally use deleteToken() rather than unregister().
+        // In firebase_messaging 17.1.0 on Android, unregister() only unregisters
+        // the Firebase Installation ID (FID) and leaves the cached FCM
+        // registration token returned by getToken() unchanged. deleteToken()
+        // invokes FirebaseMessaging.getInstance().deleteToken() so the next
+        // account receives a rotated FCM registration token.
+        // ignore: deprecated_member_use
+        await FirebaseMessaging.instance.deleteToken();
+      }
       return true;
     } catch (_) {
       return false;
@@ -302,8 +330,23 @@ class FirebasePushNotificationService implements PushNotificationService {
     }
   }
 
+  @visibleForTesting
+  void debugTriggerForegroundMessage(PushMessageEvent event) {
+    _onForegroundMessage?.call(event);
+  }
+
+  @visibleForTesting
+  void debugTriggerNotificationTap(String route) {
+    _onNotificationTap?.call(route);
+  }
+
   void dispose() {
+    _onForegroundMessage = null;
+    _onNotificationTap = null;
     _foregroundSub?.cancel();
     _openedAppSub?.cancel();
+    _foregroundSub = null;
+    _openedAppSub = null;
+    _initialized = false;
   }
 }

@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const defaultAdmin = require('firebase-admin');
+const defaultFirebaseApp = require('firebase-admin/app');
+const defaultFirebaseMessaging = require('firebase-admin/messaging');
 
 const INVALID_TOKEN_ERROR_CODES = new Set([
   'messaging/registration-token-not-registered',
@@ -9,7 +10,15 @@ const INVALID_TOKEN_ERROR_CODES = new Set([
 
 const DEFAULT_ANDROID_CHANNEL_ID = 'kheyal_reminders';
 
-let adminModule = defaultAdmin;
+const defaultSdk = {
+  initializeApp: defaultFirebaseApp.initializeApp,
+  getApps: defaultFirebaseApp.getApps,
+  getApp: defaultFirebaseApp.getApp,
+  cert: defaultFirebaseApp.cert,
+  getMessaging: defaultFirebaseMessaging.getMessaging,
+};
+
+let sdk = defaultSdk;
 let cachedApp = null;
 let initAttempted = false;
 
@@ -61,13 +70,14 @@ function getFirebaseApp() {
       return null;
     }
 
-    if (Array.isArray(adminModule.apps) && adminModule.apps.length > 0) {
-      cachedApp = adminModule.app();
+    const existingApps = sdk.getApps();
+    if (Array.isArray(existingApps) && existingApps.length > 0) {
+      cachedApp = sdk.getApp();
       return cachedApp;
     }
 
-    cachedApp = adminModule.initializeApp({
-      credential: adminModule.credential.cert(serviceAccount),
+    cachedApp = sdk.initializeApp({
+      credential: sdk.cert(serviceAccount),
     });
     return cachedApp;
   } catch (err) {
@@ -136,7 +146,7 @@ async function sendToToken({
   };
 
   try {
-    const messageId = await adminModule.messaging(app).send(message);
+    const messageId = await sdk.getMessaging(app).send(message);
     return {
       ok: true,
       unconfigured: false,
@@ -159,13 +169,13 @@ async function sendToToken({
 function _resetForTesting() {
   cachedApp = null;
   initAttempted = false;
-  adminModule = defaultAdmin;
+  sdk = defaultSdk;
 }
 
-function _setAdminForTesting(mockAdmin) {
+function _setAdminForTesting(mockSdk) {
   cachedApp = null;
   initAttempted = false;
-  adminModule = mockAdmin || defaultAdmin;
+  sdk = mockSdk || defaultSdk;
 }
 
 module.exports = {
